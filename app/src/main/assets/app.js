@@ -6,10 +6,10 @@
   };
 
   const DEFAULT_FAVORITES = [
-    { title: "Animasu", url: "https://animasu.to" },
-    { title: "SSSTik", url: "https://ssstik.io" },
-    { title: "SaveFrom", url: "https://savefrom.net" },
-    { title: "Vookmail", url: "https://vookmail.com" }
+    { title: "Animasu", url: "https://animasu.me/" },
+    { title: "SSSTik", url: "https://ssstik.io/id" },
+    { title: "SaveFrom", url: "https://savefrom.co.id/youtube-video-downloader" },
+    { title: "Vookmail", url: "https://www.vookmail.com/temporary-email-generator" }
   ];
 
   const els = {
@@ -108,13 +108,16 @@
 
     els.urlInput.value = target;
     els.currentPageLabel.textContent = state.currentTitle + " • " + target;
-    els.homeDashboard.style.display = "none";
-    els.webFrame.style.display = "block";
-    els.webFrame.src = target;
 
     addVisitHistory(state.currentTitle, target);
     updateFavIcon();
     highlightChip(target);
+
+    if (window.AndroidBridge && typeof window.AndroidBridge.openExternalOrWebUrl === "function") {
+      window.AndroidBridge.openExternalOrWebUrl(target);
+    } else {
+      window.location.href = target;
+    }
   }
 
   function showHome() {
@@ -122,8 +125,10 @@
     state.currentTitle = "Beranda";
     els.urlInput.value = "";
     els.currentPageLabel.textContent = "Beranda • Anime Glass Hub";
-    els.webFrame.style.display = "none";
-    els.webFrame.src = "about:blank";
+    if (els.webFrame) {
+      els.webFrame.style.display = "none";
+      els.webFrame.src = "about:blank";
+    }
     els.homeDashboard.style.display = "flex";
     updateFavIcon();
     highlightChip("");
@@ -413,7 +418,6 @@
     return escapeHtml(str).replace(/'/g, "&#39;");
   }
 
-  // Event Listeners
   els.btnGo.addEventListener("click", () => openUrl(els.urlInput.value));
   els.urlInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") openUrl(els.urlInput.value);
@@ -440,7 +444,7 @@
 
   els.btnReload.addEventListener("click", () => {
     if (state.currentUrl) {
-      els.webFrame.src = state.currentUrl;
+      openUrl(state.currentUrl, false);
     }
   });
 
