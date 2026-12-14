@@ -16,7 +16,6 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.Message;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -77,7 +76,6 @@ public class MainActivity extends AppCompatActivity {
     private WebView webView;
     private View customVideoView;
     private WebChromeClient.CustomViewCallback customViewCallback;
-    private boolean isManualWebFullscreen = false;
     private boolean adBlockEnabled = true;
 
     private ProgressBar topProgressBar;
@@ -127,7 +125,6 @@ public class MainActivity extends AppCompatActivity {
                 1.0f
         ));
 
-        // Tidak ada bar bawah native agar layar lebih lega dan tidak menumpuk.
         rootLayout.addView(mainColumnLayout, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -202,31 +199,34 @@ public class MainActivity extends AppCompatActivity {
 
         Button btnBack = makeBarButton("←", false);
         btnBack.setOnClickListener(v -> {
-            if (customVideoView != null || isManualWebFullscreen) {
-                exitAnyFullscreen();
+            if (customVideoView != null) {
+                exitFullscreenVideo();
             } else if (webView != null && webView.canGoBack()) {
                 webView.goBack();
             }
         });
 
-        Button btnHome = makeBarButton("Beranda", false);
-        btnHome.setOnClickListener(v -> {
-            exitAnyFullscreen();
+        Button btnReload = makeBarButton("↻", false);
+        btnReload.setOnClickListener(v -> {
+            if (webView != null) {
+                webView.reload();
+            }
+        });
+
+        Button btnBeranda = makeBarButton("Beranda", false);
+        btnBeranda.setOnClickListener(v -> {
             if (webView != null) {
                 webView.loadUrl(HOME_URL);
             }
         });
 
-        Button btnFullscreen = makeBarButton("⛶ Putar", false);
-        btnFullscreen.setOnClickListener(v -> toggleVideoFullscreenAndRotate());
-
         Button btnMenu = makeBarButton("Menu ▾", true);
         btnMenu.setOnClickListener(v -> showTopMenuOptions());
 
-        topBarLayout.addView(btnBack, barBtnParams(0, 0.8f));
-        topBarLayout.addView(btnHome, barBtnParams(dp(5), 1.15f));
-        topBarLayout.addView(btnFullscreen, barBtnParams(dp(5), 1.25f));
-        topBarLayout.addView(btnMenu, barBtnParams(dp(5), 1.3f));
+        topBarLayout.addView(btnBack, barBtnParams(0, 0.9f));
+        topBarLayout.addView(btnReload, barBtnParams(dp(5), 0.9f));
+        topBarLayout.addView(btnBeranda, barBtnParams(dp(5), 1.3f));
+        topBarLayout.addView(btnMenu, barBtnParams(dp(5), 1.5f));
 
         mainColumnLayout.addView(topBarLayout, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -235,107 +235,68 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showTopMenuOptions() {
-        String adStatusLabel = adBlockEnabled ? "Blokir Iklan: AKTIF (Matikan)" : "Blokir Iklan: MATI (Aktifkan)";
+        String adLabel = adBlockEnabled ? "Blokir Iklan: AKTIF (Matikan)" : "Blokir Iklan: MATI (Aktifkan)";
         String[] options = {
-                "Animasu (Anime)",
-                "SSSTik (TikTok No Watermark)",
-                "SaveFrom (YouTube Downloader)",
-                "Vookmail (Email Generator)",
-                adStatusLabel,
+                "Animasu",
+                "SSSTik",
+                "SaveFrom",
+                "Vookmail",
+                "Menu Unduhan",
+                "Bersihkan Iklan Halaman",
+                adLabel,
+                "Maju (→)",
                 "Versi APK: " + getAppVersionLabel()
         };
 
         new AlertDialog.Builder(this)
-                .setTitle("kiyan×yttaa • Menu")
+                .setTitle("Pilihan Menu kiyan×yttaa")
                 .setItems(options, (dialog, which) -> {
                     switch (which) {
                         case 0:
-                            exitAnyFullscreen();
                             webView.loadUrl(URL_ANIMASU);
                             break;
                         case 1:
-                            exitAnyFullscreen();
                             webView.loadUrl(URL_SSSTIK);
                             break;
                         case 2:
-                            exitAnyFullscreen();
                             webView.loadUrl(URL_SAVEFROM);
                             break;
                         case 3:
-                            exitAnyFullscreen();
                             webView.loadUrl(URL_VOOKMAIL);
                             break;
                         case 4:
+                            webView.loadUrl(HOME_URL);
+                            progressHandler.postDelayed(() -> webView.evaluateJavascript(
+                                    "document.querySelectorAll('.nav-btn').forEach(b=>{if(b.dataset.tab==='downloads')b.click();});",
+                                    null
+                            ), 350);
+                            break;
+                        case 5:
+                            injectAdCleanerJs(webView);
+                            Toast.makeText(this, "Pembersih iklan dijalankan", Toast.LENGTH_SHORT).show();
+                            break;
+                        case 6:
                             adBlockEnabled = !adBlockEnabled;
                             if (adBlockEnabled) {
                                 injectAdCleanerJs(webView);
                             }
                             Toast.makeText(
                                     this,
-                                    adBlockEnabled ? "Pemblokiran iklan aktif" : "Pemblokiran iklan nonaktif",
+                                    adBlockEnabled ? "Blokir iklan aktif" : "Blokir iklan nonaktif",
                                     Toast.LENGTH_SHORT
                             ).show();
                             break;
-                        case 5:
-                            Toast.makeText(
-                                    this,
-                                    "Versi APK: " + getAppVersionLabel(),
-                                    Toast.LENGTH_LONG
-                            ).show();
+                        case 7:
+                            if (webView.canGoForward()) {
+                                webView.goForward();
+                            }
+                            break;
+                        case 8:
+                            Toast.makeText(this, "Versi APK: " + getAppVersionLabel(), Toast.LENGTH_LONG).show();
                             break;
                     }
                 })
                 .show();
-    }
-
-    private void toggleVideoFullscreenAndRotate() {
-        if (customVideoView != null || isManualWebFullscreen) {
-            exitAnyFullscreen();
-            return;
-        }
-        if (webView == null) return;
-
-        isManualWebFullscreen = true;
-        topBarLayout.setVisibility(View.GONE);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-        setSystemBarsHidden(true);
-
-        String js = "(function(){" +
-                "const vid=document.querySelector('video');" +
-                "const target=vid||(Array.from(document.querySelectorAll('iframe')).find(f=>(f.offsetWidth*f.offsetHeight)>25000));" +
-                "if(target){" +
-                "  if(!document.getElementById('__ky_fs_style')){" +
-                "    const st=document.createElement('style');" +
-                "    st.id='__ky_fs_style';" +
-                "    st.textContent='.__ky_fs_box{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:100vw!important;max-height:100vh!important;z-index:2147483647!important;background:#000!important;object-fit:contain!important;}';" +
-                "    document.head.appendChild(st);" +
-                "  }" +
-                "  target.classList.add('__ky_fs_box');" +
-                "  if(target.requestFullscreen){target.requestFullscreen().catch(()=>{});}" +
-                "  else if(target.webkitRequestFullscreen){target.webkitRequestFullscreen();}" +
-                "}" +
-                "})();";
-        webView.evaluateJavascript(js, null);
-        Toast.makeText(this, "Layar penuh & rotasi otomatis aktif", Toast.LENGTH_SHORT).show();
-    }
-
-    private void exitAnyFullscreen() {
-        if (customVideoView != null) {
-            exitFullscreenVideo();
-            return;
-        }
-        if (isManualWebFullscreen) {
-            isManualWebFullscreen = false;
-            setSystemBarsHidden(false);
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-            topBarLayout.setVisibility(View.VISIBLE);
-            if (webView != null) {
-                webView.evaluateJavascript(
-                        "document.querySelectorAll('.__ky_fs_box').forEach(el=>el.classList.remove('__ky_fs_box'));",
-                        null
-                );
-            }
-        }
     }
 
     private void setupLoadingBar() {
@@ -376,7 +337,7 @@ public class MainActivity extends AppCompatActivity {
         btn.setTextColor(Color.parseColor(highlight ? "#FFFFFF" : "#E8DCFF"));
         btn.setTextSize(12f);
         btn.setAllCaps(false);
-        btn.setPadding(dp(6), dp(4), dp(6), dp(4));
+        btn.setPadding(dp(8), dp(4), dp(8), dp(4));
         btn.setBackgroundColor(Color.parseColor(highlight ? "#7B2CBF" : "#28174D"));
         btn.setMinHeight(0);
         btn.setMinimumHeight(0);
@@ -442,8 +403,8 @@ public class MainActivity extends AppCompatActivity {
         customVideoView = view;
         customViewCallback = callback;
 
-        topBarLayout.setVisibility(View.GONE);
-        mainColumnLayout.setVisibility(View.GONE);
+        if (topBarLayout != null) topBarLayout.setVisibility(View.GONE);
+        if (mainColumnLayout != null) mainColumnLayout.setVisibility(View.GONE);
 
         fullscreenContainer.removeAllViews();
         fullscreenContainer.addView(view, new FrameLayout.LayoutParams(
@@ -473,8 +434,8 @@ public class MainActivity extends AppCompatActivity {
             customViewCallback = null;
         }
 
-        mainColumnLayout.setVisibility(View.VISIBLE);
-        topBarLayout.setVisibility(View.VISIBLE);
+        if (mainColumnLayout != null) mainColumnLayout.setVisibility(View.VISIBLE);
+        if (topBarLayout != null) topBarLayout.setVisibility(View.VISIBLE);
     }
 
     private void injectAdCleanerJs(WebView view) {
@@ -484,17 +445,16 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         String js = "(function(){" +
-                "const badWords=['slot','gacor','spin','togel','casino','judol','adsterra','propeller','popads','exoclick','juicyads','mgid','taboola','outbrain'];" +
+                "const badWords=['slot','gacor','spin','togel','casino','judol','ads','banner','popup','iklan','adsterra','propeller','popads'];" +
                 "function clean(){" +
                 "  document.querySelectorAll('iframe,ins,a,div,section').forEach(el=>{" +
-                "    if(el.closest('video') || el.classList.contains('__ky_fs_box')) return;" +
                 "    const txt=(el.innerText||'').toLowerCase();" +
                 "    const cls=(el.className||'').toString().toLowerCase();" +
                 "    const id=(el.id||'').toString().toLowerCase();" +
                 "    const src=(el.getAttribute('src')||el.getAttribute('href')||'').toLowerCase();" +
                 "    const st=window.getComputedStyle(el);" +
                 "    const isFixed=(st.position==='fixed'||st.position==='sticky') && !el.closest('header,nav,video');" +
-                "    const hit=badWords.some(w=>cls.includes(w)||id.includes(w)||src.includes(w)||(txt.length>0 && txt.length<120 && (txt.includes('slot')||txt.includes('gacor')||txt.includes('tutup iklan'))));" +
+                "    const hit=badWords.some(w=>cls.includes(w)||id.includes(w)||src.includes(w)||(txt.length>0 && txt.length<140 && (txt.includes('slot')||txt.includes('gacor')||txt.includes('tutup iklan'))));" +
                 "    if(hit || (isFixed && el.tagName!=='BUTTON' && el.tagName!=='INPUT' && el.tagName!=='VIDEO')){" +
                 "      el.style.setProperty('display','none','important');" +
                 "      el.style.setProperty('visibility','hidden','important');" +
@@ -511,32 +471,6 @@ public class MainActivity extends AppCompatActivity {
         view.evaluateJavascript(js, null);
     }
 
-    private boolean isTrustedTargetUrl(String lowerUrl) {
-        return lowerUrl.contains("animasu")
-                || lowerUrl.contains("ssstik.io")
-                || lowerUrl.contains("savefrom")
-                || lowerUrl.contains("vookmail");
-    }
-
-    private boolean shouldBlockAdUrl(String url) {
-        if (!adBlockEnabled || url == null || url.trim().isEmpty()) {
-            return false;
-        }
-        String lower = url.toLowerCase(Locale.ROOT);
-        if (isTrustedTargetUrl(lower)) {
-            return false;
-        }
-        String[] blocked = {
-                "doubleclick.net", "googlesyndication.com", "adservice.google",
-                "adsterra", "popads", "propellerads", "exoclick", "juicyads",
-                "mgid.com", "taboola.com", "outbrain.com", "histats.com", "cnzz.com"
-        };
-        for (String b : blocked) {
-            if (lower.contains(b)) return true;
-        }
-        return false;
-    }
-
     private void setupWebView() {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -546,10 +480,7 @@ public class MainActivity extends AppCompatActivity {
         settings.setAllowContentAccess(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        settings.setSupportMultipleWindows(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(false);
-        settings.setUseWideViewPort(true);
-        settings.setLoadWithOverviewMode(true);
+        settings.setSupportMultipleWindows(false);
         settings.setUserAgentString(
                 "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
                         "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
@@ -565,7 +496,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (shouldBlockAdUrl(url)) {
+                if (adBlockEnabled && (AdBlockHelper.isAdUrl(url) || isLikelyAdDomain(url))) {
                     return true;
                 }
                 if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) {
@@ -584,7 +515,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (shouldBlockAdUrl(url)) {
+                if (adBlockEnabled && (AdBlockHelper.isAdUrl(url) || isLikelyAdDomain(url))) {
                     return new WebResourceResponse(
                             "text/plain",
                             "utf-8",
@@ -605,9 +536,7 @@ public class MainActivity extends AppCompatActivity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 stopLoadingAnim();
-                if (adBlockEnabled) {
-                    injectAdCleanerJs(view);
-                }
+                injectAdCleanerJs(view);
                 notifyPageEvent("finished", url);
             }
 
@@ -619,26 +548,13 @@ public class MainActivity extends AppCompatActivity {
                     String failedUrl = request.getUrl() != null ? request.getUrl().toString() : "";
                     String desc = error != null && error.getDescription() != null
                             ? error.getDescription().toString()
-                            : "ERR_FAILED";
+                            : "ERR_NAME_NOT_RESOLVED";
                     showErrorPage(view, failedUrl, desc);
                 }
             }
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
-                if (adBlockEnabled && !isUserGesture) {
-                    return false;
-                }
-                WebView.HitTestResult hit = view.getHitTestResult();
-                String extraUrl = hit != null ? hit.getExtra() : null;
-                if (extraUrl != null && !extraUrl.isEmpty() && !shouldBlockAdUrl(extraUrl)) {
-                    view.loadUrl(extraUrl);
-                }
-                return false;
-            }
-
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
                 enterFullscreenVideo(view, callback);
@@ -657,14 +573,12 @@ public class MainActivity extends AppCompatActivity {
                         startLoadingAnim();
                     }
                     topProgressBar.setProgress(Math.max(8, newProgress));
-                    if (newProgress > 35 && adBlockEnabled) {
+                    if (newProgress > 35) {
                         injectAdCleanerJs(view);
                     }
                 } else {
                     stopLoadingAnim();
-                    if (adBlockEnabled) {
-                        injectAdCleanerJs(view);
-                    }
+                    injectAdCleanerJs(view);
                 }
             }
 
@@ -706,6 +620,20 @@ public class MainActivity extends AppCompatActivity {
                 startSystemDownload(url, userAgent, contentDisposition, mimeType, null);
             }
         });
+    }
+
+    private boolean isLikelyAdDomain(String url) {
+        if (url == null) return false;
+        String lower = url.toLowerCase(Locale.ROOT);
+        String[] blocked = {
+                "doubleclick.net", "googlesyndication.com", "adservice.google",
+                "adsterra", "popads", "propellerads", "exoclick", "juicyads",
+                "mgid.com", "taboola.com", "outbrain.com", "histats.com", "cnzz.com"
+        };
+        for (String b : blocked) {
+            if (lower.contains(b)) return true;
+        }
+        return false;
     }
 
     private String resolveFileName(String url, String contentDisposition, String mimeType, String customName) {
@@ -1024,8 +952,8 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
-        if (customVideoView != null || isManualWebFullscreen) {
-            exitAnyFullscreen();
+        if (customVideoView != null) {
+            exitFullscreenVideo();
         } else if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
