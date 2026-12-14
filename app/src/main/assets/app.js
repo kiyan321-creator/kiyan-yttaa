@@ -30,7 +30,11 @@
     miniDlBanner: document.getElementById("mini-dl-banner"),
     miniDlTitle: document.getElementById("mini-dl-title"),
     miniDlSub: document.getElementById("mini-dl-sub"),
-    btnJumpDownloads: document.getElementById("btn-jump-downloads")
+    btnJumpDownloads: document.getElementById("btn-jump-downloads"),
+    appShell: document.getElementById("app-shell"),
+    previewTopBar: document.getElementById("preview-top-bar"),
+    btnPreviewMenu: document.getElementById("btn-preview-menu"),
+    previewMenuDropdown: document.getElementById("preview-menu-dropdown")
   };
 
   let state = {
@@ -145,18 +149,33 @@
     highlightChip(target);
 
     if (hasNativeWebView()) {
+      setWebPreviewMode(false);
       els.webFrame.style.display = "none";
       els.webFrame.src = "about:blank";
       els.homeDashboard.style.display = "flex";
       window.AndroidBridge.openUrlInWebView(target);
     } else {
+      setWebPreviewMode(true);
       els.homeDashboard.style.display = "none";
       els.webFrame.style.display = "block";
       els.webFrame.src = target;
     }
   }
 
+  function setWebPreviewMode(enabled) {
+    if (els.appShell) {
+      els.appShell.classList.toggle("web-preview-mode", enabled);
+    }
+    if (els.previewTopBar) {
+      els.previewTopBar.style.display = enabled ? "flex" : "none";
+    }
+    if (els.previewMenuDropdown && !enabled) {
+      els.previewMenuDropdown.style.display = "none";
+    }
+  }
+
   function showHome() {
+    setWebPreviewMode(false);
     state.currentUrl = "";
     state.currentTitle = "Beranda";
     els.currentPageLabel.textContent = "Beranda • Anime Glass Hub";
@@ -564,6 +583,56 @@
       triggerDownload(target.dataset.redownloadUrl, target.dataset.redownloadName || "");
     }
   });
+
+  if (els.btnPreviewMenu && els.previewMenuDropdown) {
+    els.btnPreviewMenu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const isOpen = els.previewMenuDropdown.style.display === "flex";
+      els.previewMenuDropdown.style.display = isOpen ? "none" : "flex";
+    });
+
+    els.previewMenuDropdown.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-preview-action]");
+      if (!btn) return;
+      const action = btn.dataset.previewAction;
+      els.previewMenuDropdown.style.display = "none";
+
+      if (action === "home") {
+        showHome();
+      } else if (action === "back") {
+        if (state.navIndex > 0) {
+          state.navIndex -= 1;
+          openUrl(state.navHistory[state.navIndex], false);
+        } else {
+          showHome();
+        }
+      } else if (action === "forward") {
+        if (state.navIndex < state.navHistory.length - 1) {
+          state.navIndex += 1;
+          openUrl(state.navHistory[state.navIndex], false);
+        }
+      } else if (action === "reload") {
+        if (state.currentUrl) {
+          els.webFrame.src = state.currentUrl;
+        }
+      } else if (action === "external") {
+        if (state.currentUrl) {
+          window.open(state.currentUrl, "_blank", "noopener,noreferrer");
+        }
+      } else if (action === "fav") {
+        toggleFavorite();
+      } else if (action === "downloads") {
+        showHome();
+        switchTab("downloads");
+      }
+    });
+
+    document.addEventListener("click", () => {
+      if (els.previewMenuDropdown) {
+        els.previewMenuDropdown.style.display = "none";
+      }
+    });
+  }
 
   renderLibrary();
   renderDownloads();
