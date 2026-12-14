@@ -61,10 +61,12 @@ public class MainActivity extends AppCompatActivity {
     private static final int NOTIFICATION_PERMISSION_REQUEST = 1002;
     private static final String HOME_URL = "file:///android_asset/index.html";
 
+    private FrameLayout rootLayout;
     private LinearLayout mainColumnLayout;
     private FrameLayout webContainerLayout;
     private FrameLayout fullscreenContainer;
     private LinearLayout topBarLayout;
+    private LinearLayout bottomBarLayout;
 
     private WebView webView;
     private View customVideoView;
@@ -94,6 +96,9 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(Color.parseColor("#090514"));
+
         mainColumnLayout = new LinearLayout(this);
         mainColumnLayout.setOrientation(LinearLayout.VERTICAL);
         mainColumnLayout.setBackgroundColor(Color.parseColor("#090514"));
@@ -108,21 +113,28 @@ public class MainActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        fullscreenContainer = new FrameLayout(this);
-        fullscreenContainer.setBackgroundColor(Color.BLACK);
-        fullscreenContainer.setVisibility(View.GONE);
-        webContainerLayout.addView(fullscreenContainer, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-        ));
-
         mainColumnLayout.addView(webContainerLayout, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0,
                 1.0f
         ));
 
-        setContentView(mainColumnLayout);
+        setupBottomBar();
+
+        rootLayout.addView(mainColumnLayout, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        fullscreenContainer = new FrameLayout(this);
+        fullscreenContainer.setBackgroundColor(Color.BLACK);
+        fullscreenContainer.setVisibility(View.GONE);
+        rootLayout.addView(fullscreenContainer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        setContentView(rootLayout);
 
         setupWebView();
         webView.loadUrl(HOME_URL);
@@ -203,6 +215,68 @@ public class MainActivity extends AppCompatActivity {
         ));
     }
 
+    private void setupBottomBar() {
+        bottomBarLayout = new LinearLayout(this);
+        bottomBarLayout.setOrientation(LinearLayout.HORIZONTAL);
+        bottomBarLayout.setGravity(Gravity.CENTER_VERTICAL);
+        bottomBarLayout.setBackgroundColor(Color.parseColor("#180E30"));
+        bottomBarLayout.setPadding(dp(8), dp(6), dp(8), dp(6));
+
+        Button btnHomeBottom = makeBarButton("Beranda", false);
+        btnHomeBottom.setOnClickListener(v -> {
+            if (webView != null) {
+                webView.loadUrl(HOME_URL);
+            }
+        });
+
+        Button btnDownloadsBottom = makeBarButton("Unduhan", false);
+        btnDownloadsBottom.setOnClickListener(v -> openDownloadsTab());
+
+        Button btnCleanAdBottom = makeBarButton("Anti-Iklan", false);
+        btnCleanAdBottom.setOnClickListener(v -> {
+            injectAdCleanerJs(webView);
+            Toast.makeText(this, "Pembersih iklan dijalankan", Toast.LENGTH_SHORT).show();
+        });
+
+        Button btnForwardBottom = makeBarButton("Maju →", true);
+        btnForwardBottom.setOnClickListener(v -> {
+            if (webView != null && webView.canGoForward()) {
+                webView.goForward();
+            }
+        });
+
+        bottomBarLayout.addView(btnHomeBottom, barBtnParams(0, 1.2f));
+        bottomBarLayout.addView(btnDownloadsBottom, barBtnParams(dp(5), 1.2f));
+        bottomBarLayout.addView(btnCleanAdBottom, barBtnParams(dp(5), 1.2f));
+        bottomBarLayout.addView(btnForwardBottom, barBtnParams(dp(5), 1.0f));
+
+        mainColumnLayout.addView(bottomBarLayout, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+    }
+
+    private void openDownloadsTab() {
+        if (webView == null) return;
+        String currentUrl = webView.getUrl();
+        if (currentUrl != null && currentUrl.startsWith("file:///android_asset/")) {
+            webView.evaluateJavascript(
+                    "document.querySelectorAll('.nav-btn').forEach(b=>{if(b.dataset.tab==='downloads')b.click();});",
+                    null
+            );
+        } else {
+            webView.loadUrl(HOME_URL);
+            progressHandler.postDelayed(() -> {
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                            "document.querySelectorAll('.nav-btn').forEach(b=>{if(b.dataset.tab==='downloads')b.click();});",
+                            null
+                    );
+                }
+            }, 350);
+        }
+    }
+
     private void showTopMenuOptions() {
         String[] options = {
                 "Animasu",
@@ -231,11 +305,7 @@ public class MainActivity extends AppCompatActivity {
                             webView.loadUrl("https://www.vookmail.com/temporary-email-generator");
                             break;
                         case 4:
-                            webView.loadUrl(HOME_URL);
-                            progressHandler.postDelayed(() -> webView.evaluateJavascript(
-                                    "document.querySelectorAll('.nav-btn').forEach(b=>{if(b.dataset.tab==='downloads')b.click();});",
-                                    null
-                            ), 350);
+                            openDownloadsTab();
                             break;
                         case 5:
                             injectAdCleanerJs(webView);
@@ -289,7 +359,7 @@ public class MainActivity extends AppCompatActivity {
         btn.setTextColor(Color.parseColor(highlight ? "#FFFFFF" : "#E8DCFF"));
         btn.setTextSize(12f);
         btn.setAllCaps(false);
-        btn.setPadding(dp(8), dp(4), dp(8), dp(4));
+        btn.setPadding(dp(6), dp(4), dp(6), dp(4));
         btn.setBackgroundColor(Color.parseColor(highlight ? "#7B2CBF" : "#28174D"));
         btn.setMinHeight(0);
         btn.setMinimumHeight(0);
@@ -356,7 +426,8 @@ public class MainActivity extends AppCompatActivity {
         customViewCallback = callback;
 
         topBarLayout.setVisibility(View.GONE);
-        webView.setVisibility(View.GONE);
+        bottomBarLayout.setVisibility(View.GONE);
+        mainColumnLayout.setVisibility(View.GONE);
 
         fullscreenContainer.removeAllViews();
         fullscreenContainer.addView(view, new FrameLayout.LayoutParams(
@@ -364,6 +435,8 @@ public class MainActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
         fullscreenContainer.setVisibility(View.VISIBLE);
+        fullscreenContainer.bringToFront();
+
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         setSystemBarsHidden(true);
     }
@@ -374,6 +447,7 @@ public class MainActivity extends AppCompatActivity {
         }
         setSystemBarsHidden(false);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+
         fullscreenContainer.setVisibility(View.GONE);
         fullscreenContainer.removeAllViews();
         customVideoView = null;
@@ -383,8 +457,9 @@ public class MainActivity extends AppCompatActivity {
             customViewCallback = null;
         }
 
-        webView.setVisibility(View.VISIBLE);
+        mainColumnLayout.setVisibility(View.VISIBLE);
         topBarLayout.setVisibility(View.VISIBLE);
+        bottomBarLayout.setVisibility(View.VISIBLE);
     }
 
     private void injectAdCleanerJs(WebView view) {
@@ -430,6 +505,8 @@ public class MainActivity extends AppCompatActivity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         settings.setSupportMultipleWindows(false);
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
         settings.setUserAgentString(
                 "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
                         "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
