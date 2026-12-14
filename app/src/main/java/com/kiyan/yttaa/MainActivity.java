@@ -184,38 +184,20 @@ public class MainActivity extends AppCompatActivity {
     private void setupTopBar() {
         topBarLayout = new LinearLayout(this);
         topBarLayout.setOrientation(LinearLayout.HORIZONTAL);
-        topBarLayout.setGravity(Gravity.CENTER_VERTICAL);
+        topBarLayout.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         topBarLayout.setBackgroundColor(Color.parseColor("#180E30"));
-        topBarLayout.setPadding(dp(8), dp(6), dp(8), dp(6));
-
-        Button btnBack = makeBarButton("←", false);
-        btnBack.setOnClickListener(v -> {
-            if (webView != null && webView.canGoBack()) {
-                webView.goBack();
-            }
-        });
-
-        Button btnReload = makeBarButton("↻", false);
-        btnReload.setOnClickListener(v -> {
-            if (webView != null) {
-                webView.reload();
-            }
-        });
-
-        Button btnBeranda = makeBarButton("Beranda", false);
-        btnBeranda.setOnClickListener(v -> {
-            if (webView != null) {
-                webView.loadUrl(HOME_URL);
-            }
-        });
+        topBarLayout.setPadding(dp(10), dp(6), dp(10), dp(6));
+        topBarLayout.setVisibility(View.GONE);
 
         Button btnMenu = makeBarButton("Menu ▾", true);
+        btnMenu.setPadding(dp(16), dp(6), dp(16), dp(6));
         btnMenu.setOnClickListener(v -> showTopMenuOptions());
 
-        topBarLayout.addView(btnBack, barBtnParams(0, 0.9f));
-        topBarLayout.addView(btnReload, barBtnParams(dp(5), 0.9f));
-        topBarLayout.addView(btnBeranda, barBtnParams(dp(5), 1.3f));
-        topBarLayout.addView(btnMenu, barBtnParams(dp(5), 1.5f));
+        LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(34)
+        );
+        topBarLayout.addView(btnMenu, menuParams);
 
         mainColumnLayout.addView(topBarLayout, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -223,9 +205,19 @@ public class MainActivity extends AppCompatActivity {
         ));
     }
 
+    private void updateTopBarVisibility(String url) {
+        if (topBarLayout == null) return;
+        boolean isHome = url == null || url.startsWith("file:///android_asset/");
+        topBarLayout.setVisibility(isHome ? View.GONE : View.VISIBLE);
+    }
+
     private void showTopMenuOptions() {
         String adLabel = adBlockEnabled ? "Blokir Iklan: AKTIF (Matikan)" : "Blokir Iklan: MATI (Aktifkan)";
         String[] options = {
+                "Beranda",
+                "Kembali (←)",
+                "Maju (→)",
+                "Muat Ulang (↻)",
                 "Animasu (Anime)",
                 "SSSTik (TikTok No WM)",
                 "SaveFrom (YouTube)",
@@ -233,38 +225,53 @@ public class MainActivity extends AppCompatActivity {
                 "Menu Unduhan",
                 "Bersihkan Iklan Halaman",
                 adLabel,
-                "Maju (→)",
                 "Versi APK: " + getAppVersionLabel()
         };
 
         new AlertDialog.Builder(this)
-                .setTitle("Pilihan Menu kiyan×yttaa")
+                .setTitle("Menu kiyan×yttaa")
                 .setItems(options, (dialog, which) -> {
                     switch (which) {
                         case 0:
-                            webView.loadUrl(URL_ANIMASU);
+                            webView.loadUrl(HOME_URL);
                             break;
                         case 1:
-                            webView.loadUrl(URL_SSSTIK);
+                            if (webView.canGoBack()) {
+                                webView.goBack();
+                            }
                             break;
                         case 2:
-                            webView.loadUrl(URL_SAVEFROM);
+                            if (webView.canGoForward()) {
+                                webView.goForward();
+                            }
                             break;
                         case 3:
-                            webView.loadUrl(URL_VOOKMAIL);
+                            webView.reload();
                             break;
                         case 4:
+                            webView.loadUrl(URL_ANIMASU);
+                            break;
+                        case 5:
+                            webView.loadUrl(URL_SSSTIK);
+                            break;
+                        case 6:
+                            webView.loadUrl(URL_SAVEFROM);
+                            break;
+                        case 7:
+                            webView.loadUrl(URL_VOOKMAIL);
+                            break;
+                        case 8:
                             webView.loadUrl(HOME_URL);
                             progressHandler.postDelayed(() -> webView.evaluateJavascript(
                                     "document.querySelectorAll('.nav-btn').forEach(b=>{if(b.dataset.tab==='downloads')b.click();});",
                                     null
                             ), 350);
                             break;
-                        case 5:
+                        case 9:
                             injectAdCleanerJs(webView);
                             Toast.makeText(this, "Pembersih iklan dijalankan", Toast.LENGTH_SHORT).show();
                             break;
-                        case 6:
+                        case 10:
                             adBlockEnabled = !adBlockEnabled;
                             if (adBlockEnabled) {
                                 injectAdCleanerJs(webView);
@@ -275,12 +282,7 @@ public class MainActivity extends AppCompatActivity {
                                     Toast.LENGTH_SHORT
                             ).show();
                             break;
-                        case 7:
-                            if (webView.canGoForward()) {
-                                webView.goForward();
-                            }
-                            break;
-                        case 8:
+                        case 11:
                             Toast.makeText(this, "Versi APK: " + getAppVersionLabel(), Toast.LENGTH_LONG).show();
                             break;
                     }
@@ -422,7 +424,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         webView.setVisibility(View.VISIBLE);
-        topBarLayout.setVisibility(View.VISIBLE);
+        updateTopBarVisibility(webView.getUrl());
     }
 
     private void injectAdCleanerJs(WebView view) {
@@ -515,6 +517,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
+                updateTopBarVisibility(url);
                 startLoadingAnim();
                 notifyPageEvent("started", url);
             }
@@ -522,6 +525,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                updateTopBarVisibility(url);
                 stopLoadingAnim();
                 injectAdCleanerJs(view);
                 notifyPageEvent("finished", url);
@@ -896,6 +900,18 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private class AndroidBridge {
+        @JavascriptInterface
+        public void openUrlInWebView(String url) {
+            if (url == null || url.trim().isEmpty()) {
+                return;
+            }
+            runOnUiThread(() -> {
+                if (webView != null) {
+                    webView.loadUrl(url.trim());
+                }
+            });
+        }
+
         @JavascriptInterface
         public void startDownloadFromWeb(String url, String fileName) {
             if (url == null || url.trim().isEmpty()) {
