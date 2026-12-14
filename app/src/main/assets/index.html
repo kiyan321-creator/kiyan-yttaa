@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>kiyan×yttaa</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-orb orb-1"></div>
+  <div class="bg-orb orb-2"></div>
+  <div class="bg-orb orb-3"></div>
+
+  <div class="app-shell">
+    <!-- Header Glassmorphism -->
+    <header class="top-bar glass">
+      <div class="brand-wrap">
+        <div class="brand-badge">KY</div>
+        <div>
+          <h1 class="brand-title">kiyan×yttaa</h1>
+          <p class="brand-sub" id="current-page-label">Beranda • Anime Glass Hub</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" id="btn-back" title="Kembali">←</button>
+        <button class="icon-btn" id="btn-forward" title="Maju">→</button>
+        <button class="icon-btn" id="btn-reload" title="Muat Ulang">↻</button>
+        <button class="icon-btn" id="btn-fav" title="Favorit">☆</button>
+      </div>
+    </header>
+
+    <!-- Address / URL Bar -->
+    <section class="url-bar glass">
+      <input
+        type="url"
+        id="url-input"
+        placeholder="Masukkan URL atau pilih layanan (Animasu, SSSTik, SaveFrom, Vookmail)..."
+        autocomplete="off"
+      />
+      <button class="btn-go" id="btn-go">Buka</button>
+    </section>
+
+    <!-- Quick Services -->
+    <section class="quick-strip" id="quick-services">
+      <button class="chip glass active-chip" data-url="https://animasu.to">Animasu</button>
+      <button class="chip glass" data-url="https://ssstik.io">SSSTik</button>
+      <button class="chip glass" data-url="https://savefrom.net">SaveFrom</button>
+      <button class="chip glass" data-url="https://vookmail.com">Vookmail</button>
+      <button class="chip glass" id="btn-home">Beranda</button>
+    </section>
+
+    <!-- Main Viewport Area -->
+    <main class="viewport-area">
+      <!-- Tab 1: Browser / WebView -->
+      <section class="tab-panel active" id="panel-browser">
+        <div class="home-card glass" id="home-dashboard">
+          <div class="hero-box">
+            <span class="tag-pill">DARK PURPLE GLASSMORPHISM</span>
+            <h2>kiyan×yttaa Portal</h2>
+            <p>Akses cepat layanan favorit dengan pemblokir iklan ringan, riwayat kunjungan, serta pemantauan unduhan real-time.</p>
+          </div>
+
+          <div class="service-grid">
+            <button class="service-card glass" data-url="https://animasu.to">
+              <div class="svc-icon">AN</div>
+              <div class="svc-meta">
+                <strong>Animasu</strong>
+                <span>Streaming & update anime</span>
+              </div>
+            </button>
+
+            <button class="service-card glass" data-url="https://ssstik.io">
+              <div class="svc-icon">ST</div>
+              <div class="svc-meta">
+                <strong>SSSTik</strong>
+                <span>Unduh video tanpa watermark</span>
+              </div>
+            </button>
+
+            <button class="service-card glass" data-url="https://savefrom.net">
+              <div class="svc-icon">SF</div>
+              <div class="svc-meta">
+                <strong>SaveFrom</strong>
+                <span>Pengunduh media cepat</span>
+              </div>
+            </button>
+
+            <button class="service-card glass" data-url="https://vookmail.com">
+              <div class="svc-icon">VM</div>
+              <div class="svc-meta">
+                <strong>Vookmail</strong>
+                <span>Layanan email instan</span>
+              </div>
+            </button>
+          </div>
+
+          <div class="active-dl-banner glass" id="mini-dl-banner" style="display: none;">
+            <div>
+              <strong id="mini-dl-title">Mengunduh file...</strong>
+              <span id="mini-dl-sub">0%</span>
+            </div>
+            <button class="btn-mini" id="btn-jump-downloads">Lihat</button>
+          </div>
+        </div>
+
+        <iframe
+          id="web-frame"
+          src="about:blank"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
+          style="display: none;"
+        ></iframe>
+      </section>
+
+      <!-- Tab 2: Menu Unduhan & Riwayat Real-Time -->
+      <section class="tab-panel" id="panel-downloads">
+        <div class="panel-header glass">
+          <div>
+            <h2>Menu Unduhan</h2>
+            <p class="muted">Pantau proses unduhan real-time & riwayat file</p>
+          </div>
+          <button class="btn-ghost" id="btn-clear-downloads">Bersihkan Selesai</button>
+        </div>
+
+        <!-- Form Unduh Cepat via URL -->
+        <div class="glass dl-launcher">
+          <input
+            type="url"
+            id="direct-dl-url"
+            placeholder="Tempel tautan langsung file untuk mulai mengunduh..."
+          />
+          <input
+            type="text"
+            id="direct-dl-name"
+            placeholder="Nama file (opsional, misal: episode.mp4)"
+          />
+          <button class="btn-go full-w" id="btn-start-direct-dl">Mulai Unduh</button>
+        </div>
+
+        <!-- Daftar Unduhan Aktif & Riwayat Real-Time -->
+        <div id="download-list" class="stack-list"></div>
+      </section>
+
+      <!-- Tab 3: Favorit & Riwayat Kunjungan -->
+      <section class="tab-panel" id="panel-library">
+        <div class="panel-header glass">
+          <div>
+            <h2>Favorit & Riwayat</h2>
+            <p class="muted">Tautan tersimpan & jejak halaman yang dibuka</p>
+          </div>
+          <button class="btn-ghost" id="btn-clear-history">Hapus Riwayat</button>
+        </div>
+
+        <h3 class="section-label">Favorit</h3>
+        <div id="favorites-list" class="stack-list"></div>
+
+        <h3 class="section-label">Riwayat Kunjungan</h3>
+        <div id="history-list" class="stack-list"></div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav glass">
+      <button class="nav-btn active" data-tab="browser">
+        <span class="nav-dot"></span>
+        <span>Browser</span>
+      </button>
+      <button class="nav-btn" data-tab="downloads">
+        <span class="nav-badge" id="dl-badge" style="display: none;">0</span>
+        <span>Unduhan</span>
+      </button>
+      <button class="nav-btn" data-tab="library">
+        <span class="nav-dot"></span>
+        <span>Riwayat</span>
+      </button>
+    </nav>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
