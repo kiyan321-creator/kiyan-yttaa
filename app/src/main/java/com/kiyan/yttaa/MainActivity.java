@@ -41,6 +41,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
@@ -92,7 +93,6 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        requestNotificationPermissionIfNeeded();
 
         mainColumnLayout = new LinearLayout(this);
         mainColumnLayout.setOrientation(LinearLayout.VERTICAL);
@@ -126,17 +126,37 @@ public class MainActivity extends AppCompatActivity {
 
         setupWebView();
         webView.loadUrl(HOME_URL);
+
+        progressHandler.postDelayed(this::requestNotificationPermissionSafely, 500);
     }
 
-    private void requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(
-                        this,
-                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                        NOTIFICATION_PERMISSION_REQUEST
-                );
+    private void requestNotificationPermissionSafely() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(
+                            this,
+                            new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                            NOTIFICATION_PERMISSION_REQUEST
+                    );
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode,
+            @NonNull String[] permissions,
+            @NonNull int[] grantResults
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == NOTIFICATION_PERMISSION_REQUEST) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (!granted) {
+                Toast.makeText(this, "Izin notifikasi belum aktif (cek di Setelan HP)", Toast.LENGTH_SHORT).show();
             }
         }
     }
@@ -648,8 +668,15 @@ public class MainActivity extends AppCompatActivity {
             String mimeType,
             String customName
     ) {
+        long tempId = System.currentTimeMillis();
+        String fileName = resolveFileName(url, contentDisposition, mimeType, customName);
         try {
-            String fileName = resolveFileName(url, contentDisposition, mimeType, customName);
+            if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                openDownloadInExternalBrowser(url);
+                sendDownloadUpdateToWeb(tempId, fileName, url, 0, 0, 0, "failed");
+                return -1L;
+            }
+
             DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
             request.setTitle(fileName);
             request.setDescription("Mengunduh melalui kiyan×yttaa");
@@ -676,13 +703,19 @@ public class MainActivity extends AppCompatActivity {
             Toast.makeText(this, "Mulai mengunduh: " + fileName, Toast.LENGTH_SHORT).show();
             return downloadId;
         } catch (Exception e) {
-            try {
-                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                startActivity(intent);
-            } catch (Exception ignored) {
-                Toast.makeText(this, "Gagal memulai unduhan", Toast.LENGTH_SHORT).show();
-            }
+            sendDownloadUpdateToWeb(tempId, fileName, url, 0, 0, 0, "failed");
+            openDownloadInExternalBrowser(url);
             return -1L;
+        }
+    }
+
+    private void openDownloadInExternalBrowser(String url) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            startActivity(intent);
+            Toast.makeText(this, "Dialihkan ke browser eksternal", Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
+            Toast.makeText(this, "Gagal memulai unduhan", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -692,11 +725,10 @@ public class MainActivity extends AppCompatActivity {
             trackedDownloadIds.remove(downloadId);
             DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
             dm.remove(downloadId);
-            sendDownloadUpdateToWeb(downloadId, "", "", 0, 0, 0, "cancelled");
-            Toast.makeText(this, "Unduhan dibatalkan", Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
-            Toast.makeText(this, "Gagal membatalkan unduhan", Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
         }
+        sendDownloadUpdateToWebByIdStr(idStr, "", "", 0, 0, 0, "cancelled");
+        Toast.makeText(this, "Unduhan dibatalkan", Toast.LENGTH_SHORT).show();
     }
 
     private void startProgressPolling() {
@@ -767,9 +799,21 @@ public class MainActivity extends AppCompatActivity {
             long totalBytes,
             String status
     ) {
+        sendDownloadUpdateToWebByIdStr(String.valueOf(id), fileName, url, progress, downloadedBytes, totalBytes, status);
+    }
+
+    private void sendDownloadUpdateToWebByIdStr(
+            String idStr,
+            String fileName,
+            String url,
+            int progress,
+            long downloadedBytes,
+            long totalBytes,
+            String status
+    ) {
         try {
             JSONObject payload = new JSONObject();
-            payload.put("id", String.valueOf(id));
+            payload.put("id", idStr);
             payload.put("fileName", fileName);
             payload.put("url", url);
             payload.put("progress", progress);
@@ -820,10 +864,10 @@ public class MainActivity extends AppCompatActivity {
             }
             runOnUiThread(() -> {
                 String ua = webView.getSettings().getUserAgentString();
-                long id = startSystemDownload(url, ua, null, null, fileName);
+                long id = startSystemDownload(url.trim(), ua, null, null, fileName);
                 if (id > 0 && fileName != null && !fileName.trim().isEmpty()) {
-                    String fixedName = resolveFileName(url, null, null, fileName);
-                    sendDownloadUpdateToWeb(id, fixedName, url, 0, 0, 0, "downloading");
+                    String fixedName = resolveFileName(url.trim(), null, null, fileName);
+                    sendDownloadUpdateToWeb(id, fixedName, url.trim(), 0, 0, 0, "downloading");
                 }
             });
         }
