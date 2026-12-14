@@ -1,6 +1,6 @@
 (function () {
   const STORAGE_KEYS = {
-    FAVORITES: "ky_favorites_v1",
+    FAVORITES: "ky_favorites_v2",
     HISTORY: "ky_history_v1",
     DOWNLOADS: "ky_downloads_v1"
   };
@@ -14,8 +14,6 @@
 
   const els = {
     currentPageLabel: document.getElementById("current-page-label"),
-    urlInput: document.getElementById("url-input"),
-    btnGo: document.getElementById("btn-go"),
     btnBack: document.getElementById("btn-back"),
     btnForward: document.getElementById("btn-forward"),
     btnReload: document.getElementById("btn-reload"),
@@ -28,9 +26,6 @@
     historyList: document.getElementById("history-list"),
     btnClearDownloads: document.getElementById("btn-clear-downloads"),
     btnClearHistory: document.getElementById("btn-clear-history"),
-    directDlUrl: document.getElementById("direct-dl-url"),
-    directDlName: document.getElementById("direct-dl-name"),
-    btnStartDirectDl: document.getElementById("btn-start-direct-dl"),
     dlBadge: document.getElementById("dl-badge"),
     miniDlBanner: document.getElementById("mini-dl-banner"),
     miniDlTitle: document.getElementById("mini-dl-title"),
@@ -47,6 +42,8 @@
     visitHistory: loadJson(STORAGE_KEYS.HISTORY, []),
     downloads: loadJson(STORAGE_KEYS.DOWNLOADS, [])
   };
+
+  const fallbackTimers = {};
 
   function loadJson(key, fallback) {
     try {
@@ -68,6 +65,38 @@
     const units = ["B", "KB", "MB", "GB"];
     const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
     return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + " " + units[i];
+  }
+
+  function guessMediaName(url, customName) {
+    let name = (customName || "").trim();
+    if (!name) {
+      try {
+        const cleanPath = (url || "").split("?")[0].split("#")[0];
+        const rawPart = decodeURIComponent(cleanPath.split("/").pop() || "");
+        name = rawPart || "file_unduhan";
+      } catch (_) {
+        name = "file_unduhan";
+      }
+    }
+
+    const lowerUrl = (url || "").toLowerCase();
+    let ext = null;
+    if (lowerUrl.includes(".mp4")) ext = ".mp4";
+    else if (lowerUrl.includes(".mp3")) ext = ".mp3";
+    else if (lowerUrl.includes(".webm")) ext = ".webm";
+    else if (lowerUrl.includes(".m4a")) ext = ".m4a";
+    else if (lowerUrl.includes(".jpg") || lowerUrl.includes(".jpeg")) ext = ".jpg";
+    else if (lowerUrl.includes(".png")) ext = ".png";
+    else if (lowerUrl.includes(".zip")) ext = ".zip";
+
+    const lowerName = name.toLowerCase();
+    const hasExt = /\.(mp4|mp3|webm|m4a|mkv|jpg|jpeg|png|webp|gif|zip|rar|pdf|apk)$/i.test(lowerName);
+    if (lowerName.endsWith(".bin")) {
+      name = name.slice(0, -4) + (ext || ".mp4");
+    } else if (!hasExt && ext) {
+      name = name + ext;
+    }
+    return name;
   }
 
   function normalizeUrl(input) {
@@ -106,29 +135,22 @@
       state.navIndex = state.navHistory.length - 1;
     }
 
-    els.urlInput.value = target;
     els.currentPageLabel.textContent = state.currentTitle + " • " + target;
+    els.homeDashboard.style.display = "none";
+    els.webFrame.style.display = "block";
+    els.webFrame.src = target;
 
     addVisitHistory(state.currentTitle, target);
     updateFavIcon();
     highlightChip(target);
-
-    if (window.AndroidBridge && typeof window.AndroidBridge.openExternalOrWebUrl === "function") {
-      window.AndroidBridge.openExternalOrWebUrl(target);
-    } else {
-      window.location.href = target;
-    }
   }
 
   function showHome() {
     state.currentUrl = "";
     state.currentTitle = "Beranda";
-    els.urlInput.value = "";
     els.currentPageLabel.textContent = "Beranda • Anime Glass Hub";
-    if (els.webFrame) {
-      els.webFrame.style.display = "none";
-      els.webFrame.src = "about:blank";
-    }
+    els.webFrame.style.display = "none";
+    els.webFrame.src = "about:blank";
     els.homeDashboard.style.display = "flex";
     updateFavIcon();
     highlightChip("");
@@ -228,9 +250,14 @@
     const idx = state.downloads.findIndex((d) => String(d.id) === id);
     const prev = idx >= 0 ? state.downloads[idx] : {};
 
+    if (payload.status === "cancelled" && !payload.fileName && prev.fileName) {
+      payload.fileName = prev.fileName;
+      payload.url = prev.url;
+    }
+
     const record = {
       id,
-      fileName: payload.fileName || prev.fileName || "file_unduhan",
+      fileName: payload.fileName || prev.fileName || "file_unduhan.mp4",
       url: payload.url || prev.url || "",
       progress: typeof payload.progress === "number" ? payload.progress : (prev.progress || 0),
       downloadedBytes:
@@ -256,10 +283,26 @@
     renderDownloads();
   }
 
+  function cancelDownload(id) {
+    const key = String(id);
+    if (fallbackTimers[key]) {
+      clearInterval(fallbackTimers[key]);
+      delete fallbackTimers[key];
+    }
+
+    if (window.AndroidBridge && typeof window.AndroidBridge.cancelDownloadFromWeb === "function") {
+      window.AndroidBridge.cancelDownloadFromWeb(key);
+    } else {
+      upsertDownloadItem({ id: key, status: "cancelled" });
+    }
+  }
+
   function statusLabel(status) {
     switch (status) {
       case "completed":
         return "Selesai";
+      case "cancelled":
+        return "Dibatalkan";
       case "failed":
         return "Gagal";
       case "paused":
@@ -273,6 +316,7 @@
     switch (status) {
       case "completed":
         return "st-completed";
+      case "cancelled":
       case "failed":
       case "paused":
         return "st-failed";
@@ -302,7 +346,7 @@
 
     if (!state.downloads.length) {
       els.downloadList.innerHTML =
-        '<div class="empty-state">Belum ada unduhan atau riwayat unduhan. Mulai unduh file dari browser atau kolom di atas.</div>';
+        '<div class="empty-state">Belum ada unduhan atau riwayat unduhan. Mulai unduh file dari browser.</div>';
       return;
     }
 
@@ -313,6 +357,7 @@
           item.totalBytes > 0
             ? `${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)}`
             : formatBytes(item.downloadedBytes);
+        const canCancel = item.status === "downloading" || item.status === "paused";
 
         return `
           <div class="item-card">
@@ -329,6 +374,11 @@
             </div>
             <div class="item-actions">
               ${
+                canCancel
+                  ? `<button class="btn-ghost" data-cancel-dl="${escapeAttr(item.id)}">Batalkan</button>`
+                  : ""
+              }
+              ${
                 item.url && !item.url.startsWith("blob:")
                   ? `<button class="btn-mini" data-redownload-url="${escapeAttr(item.url)}" data-redownload-name="${escapeAttr(item.fileName)}">Unduh Ulang</button>`
                   : ""
@@ -343,16 +393,15 @@
   function triggerDownload(url, customName) {
     const cleanUrl = (url || "").trim();
     if (!cleanUrl) return;
-    const cleanName = (customName || "").trim();
+    const cleanName = guessMediaName(cleanUrl, customName);
 
     if (window.AndroidBridge && typeof window.AndroidBridge.startDownloadFromWeb === "function") {
       window.AndroidBridge.startDownloadFromWeb(cleanUrl, cleanName);
     } else {
       const id = String(Date.now());
-      const guessed = cleanName || cleanUrl.split("/").pop().split("?")[0] || "file_unduhan.bin";
       upsertDownloadItem({
         id,
-        fileName: guessed,
+        fileName: cleanName,
         url: cleanUrl,
         progress: 15,
         downloadedBytes: 150000,
@@ -360,13 +409,14 @@
         status: "downloading"
       });
       let p = 15;
-      const timer = setInterval(() => {
+      fallbackTimers[id] = setInterval(() => {
         p += 25;
         if (p >= 100) {
-          clearInterval(timer);
+          clearInterval(fallbackTimers[id]);
+          delete fallbackTimers[id];
           upsertDownloadItem({
             id,
-            fileName: guessed,
+            fileName: cleanName,
             url: cleanUrl,
             progress: 100,
             downloadedBytes: 1000000,
@@ -376,7 +426,7 @@
         } else {
           upsertDownloadItem({
             id,
-            fileName: guessed,
+            fileName: cleanName,
             url: cleanUrl,
             progress: p,
             downloadedBytes: p * 10000,
@@ -401,7 +451,7 @@
     try {
       const data = typeof rawPayload === "string" ? JSON.parse(rawPayload) : rawPayload;
       if (data && data.url && !data.url.startsWith("file:///android_asset/")) {
-        els.urlInput.value = data.url;
+        els.currentPageLabel.textContent = data.url;
       }
     } catch (_) {}
   };
@@ -417,11 +467,6 @@
   function escapeAttr(str) {
     return escapeHtml(str).replace(/'/g, "&#39;");
   }
-
-  els.btnGo.addEventListener("click", () => openUrl(els.urlInput.value));
-  els.urlInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") openUrl(els.urlInput.value);
-  });
 
   els.btnHome.addEventListener("click", showHome);
   els.btnFav.addEventListener("click", toggleFavorite);
@@ -444,7 +489,7 @@
 
   els.btnReload.addEventListener("click", () => {
     if (state.currentUrl) {
-      openUrl(state.currentUrl, false);
+      els.webFrame.src = state.currentUrl;
     }
   });
 
@@ -460,12 +505,6 @@
   });
 
   els.btnJumpDownloads.addEventListener("click", () => switchTab("downloads"));
-
-  els.btnStartDirectDl.addEventListener("click", () => {
-    triggerDownload(els.directDlUrl.value, els.directDlName.value);
-    els.directDlUrl.value = "";
-    els.directDlName.value = "";
-  });
 
   els.btnClearDownloads.addEventListener("click", () => {
     state.downloads = state.downloads.filter((d) => d.status === "downloading");
@@ -491,6 +530,8 @@
       saveJson(STORAGE_KEYS.FAVORITES, state.favorites);
       updateFavIcon();
       renderLibrary();
+    } else if (target.dataset.cancelDl) {
+      cancelDownload(target.dataset.cancelDl);
     } else if (target.dataset.removeDl) {
       state.downloads = state.downloads.filter((d) => String(d.id) !== String(target.dataset.removeDl));
       saveJson(STORAGE_KEYS.DOWNLOADS, state.downloads);
