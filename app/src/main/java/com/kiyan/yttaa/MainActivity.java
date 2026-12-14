@@ -16,6 +16,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -130,6 +131,18 @@ public class MainActivity extends AppCompatActivity {
                 super.onPageFinished(view, url);
                 notifyPageEvent("finished", url);
             }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (request != null && request.isForMainFrame()) {
+                    String failedUrl = request.getUrl() != null ? request.getUrl().toString() : "";
+                    String desc = error != null && error.getDescription() != null
+                            ? error.getDescription().toString()
+                            : "ERR_NAME_NOT_RESOLVED";
+                    showErrorPage(view, failedUrl, desc);
+                }
+            }
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
@@ -193,6 +206,29 @@ public class MainActivity extends AppCompatActivity {
                 startSystemDownload(url, userAgent, contentDisposition, mimeType);
             }
         });
+    }
+
+    private void showErrorPage(WebView view, String failedUrl, String description) {
+        String safeUrl = failedUrl.replace("'", "\\'").replace("\"", "&quot;");
+        String safeDesc = description.replace("<", "&lt;").replace(">", "&gt;");
+        String html = "<!DOCTYPE html><html lang='id'><head><meta charset='UTF-8'>" +
+                "<meta name='viewport' content='width=device-width, initial-scale=1.0'>" +
+                "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;" +
+                "background:#090514;color:#f5efff;font-family:sans-serif;text-align:center;}" +
+                ".box{max-width:420px;padding:22px;border-radius:18px;background:rgba(34,19,68,0.85);" +
+                "border:1px solid rgba(199,125,255,0.3);}" +
+                "h2{margin:0 0 8px;font-size:18px;color:#c77dff;}" +
+                "p{margin:0 0 12px;font-size:13px;color:#b5a6d6;word-break:break-word;}" +
+                "button{padding:10px 16px;margin:4px;border:none;border-radius:10px;font-weight:700;" +
+                "background:#9d4edd;color:#fff;cursor:pointer;}" +
+                ".sec{background:rgba(255,255,255,0.1);}</style></head><body><div class='box'>" +
+                "<h2>Halaman Tidak Dapat Dimuat</h2>" +
+                "<p>URL: " + safeUrl + "</p>" +
+                "<p>Detail: " + safeDesc + " (Cek koneksi/DNS atau domain situs)</p>" +
+                "<button onclick=\"location.href='" + safeUrl + "'\">Muat Ulang</button>" +
+                "<button class='sec' onclick=\"location.href='file:///android_asset/index.html'\">Beranda</button>" +
+                "</div></body></html>";
+        view.loadDataWithBaseURL(failedUrl, html, "text/html", "utf-8", null);
     }
 
     private long startSystemDownload(String url, String userAgent, String contentDisposition, String mimeType) {
