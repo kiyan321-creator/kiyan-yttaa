@@ -23,6 +23,7 @@ import android.view.animation.Animation;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
+import android.webkit.MimeTypeMap;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -46,6 +47,7 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 
 public class MainActivity extends AppCompatActivity {
@@ -525,14 +527,14 @@ public class MainActivity extends AppCompatActivity {
                 if (url == null || url.trim().isEmpty()) {
                     return;
                 }
-                startSystemDownload(url, userAgent, contentDisposition, mimeType);
+                startSystemDownload(url, userAgent, contentDisposition, mimeType, null);
             }
         });
     }
 
     private boolean isLikelyAdDomain(String url) {
         if (url == null) return false;
-        String lower = url.toLowerCase();
+        String lower = url.toLowerCase(Locale.ROOT);
         String[] blocked = {
                 "doubleclick.net", "googlesyndication.com", "adservice.google",
                 "adsterra", "popads", "propellerads", "exoclick", "juicyads",
@@ -542,6 +544,59 @@ public class MainActivity extends AppCompatActivity {
             if (lower.contains(b)) return true;
         }
         return false;
+    }
+
+    private String resolveFileName(String url, String contentDisposition, String mimeType, String customName) {
+        String baseName = (customName != null) ? customName.trim() : "";
+        if (baseName.isEmpty()) {
+            baseName = URLUtil.guessFileName(url, contentDisposition, mimeType);
+        }
+        if (baseName == null || baseName.trim().isEmpty()) {
+            baseName = "kiyan_yttaa_" + System.currentTimeMillis();
+        }
+
+        baseName = baseName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+        String lowerName = baseName.toLowerCase(Locale.ROOT);
+        String lowerUrl = (url != null ? url : "").toLowerCase(Locale.ROOT);
+        String lowerMime = (mimeType != null ? mimeType : "").toLowerCase(Locale.ROOT);
+
+        String detectedExt = null;
+        if (lowerMime.contains("video/mp4") || lowerUrl.contains(".mp4")) {
+            detectedExt = ".mp4";
+        } else if (lowerMime.contains("audio/mpeg") || lowerMime.contains("audio/mp3") || lowerUrl.contains(".mp3")) {
+            detectedExt = ".mp3";
+        } else if (lowerMime.contains("video/webm") || lowerUrl.contains(".webm")) {
+            detectedExt = ".webm";
+        } else if (lowerMime.contains("audio/mp4") || lowerMime.contains("audio/m4a") || lowerUrl.contains(".m4a")) {
+            detectedExt = ".m4a";
+        } else if (lowerMime.contains("image/jpeg") || lowerMime.contains("image/jpg") || lowerUrl.contains(".jpg") || lowerUrl.contains(".jpeg")) {
+            detectedExt = ".jpg";
+        } else if (lowerMime.contains("image/png") || lowerUrl.contains(".png")) {
+            detectedExt = ".png";
+        } else if (lowerMime.contains("application/zip") || lowerUrl.contains(".zip")) {
+            detectedExt = ".zip";
+        } else if (lowerMime.contains("application/vnd.android.package-archive") || lowerUrl.contains(".apk")) {
+            detectedExt = ".apk";
+        } else if (mimeType != null && !mimeType.isEmpty() && !lowerMime.contains("octet-stream")) {
+            String extFromMime = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType);
+            if (extFromMime != null && !extFromMime.isEmpty()) {
+                detectedExt = "." + extFromMime.toLowerCase(Locale.ROOT);
+            }
+        }
+
+        boolean endsWithBin = lowerName.endsWith(".bin");
+        boolean hasKnownExt = lowerName.matches(".*\\.(mp4|mp3|webm|m4a|mkv|avi|mov|jpg|jpeg|png|webp|gif|zip|rar|7z|pdf|apk)$");
+
+        if (detectedExt != null && (endsWithBin || !hasKnownExt)) {
+            if (endsWithBin) {
+                baseName = baseName.substring(0, baseName.length() - 4);
+            }
+            baseName = baseName + detectedExt;
+        } else if (endsWithBin) {
+            baseName = baseName.substring(0, baseName.length() - 4) + ".mp4";
+        }
+
+        return baseName;
     }
 
     private void showErrorPage(WebView view, String failedUrl, String description) {
@@ -567,13 +622,19 @@ public class MainActivity extends AppCompatActivity {
         view.loadDataWithBaseURL(failedUrl, html, "text/html", "utf-8", null);
     }
 
-    private long startSystemDownload(String url, String userAgent, String contentDisposition, String mimeType) {
+    private long startSystemDownload(
+            String url,
+            String userAgent,
+            String contentDisposition,
+            String mimeType,
+            String customName
+    ) {
         try {
-            String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
+            String fileName = resolveFileName(url, contentDisposition, mimeType, customName);
             DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
             request.setTitle(fileName);
             request.setDescription("Mengunduh melalui kiyan×yttaa");
-            if (mimeType != null && !mimeType.isEmpty()) {
+            if (mimeType != null && !mimeType.isEmpty() && !mimeType.toLowerCase(Locale.ROOT).contains("octet-stream")) {
                 request.setMimeType(mimeType);
             }
             if (userAgent != null && !userAgent.isEmpty()) {
@@ -606,6 +667,19 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void cancelSystemDownload(String idStr) {
+        try {
+            long downloadId = Long.parseLong(idStr);
+            trackedDownloadIds.remove(downloadId);
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            dm.remove(downloadId);
+            sendDownloadUpdateToWeb(downloadId, "", "", 0, 0, 0, "cancelled");
+            Toast.makeText(this, "Unduhan dibatalkan", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Gagal membatalkan unduhan", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void startProgressPolling() {
         if (!isPollingDownloads) {
             isPollingDownloads = true;
@@ -634,7 +708,7 @@ public class MainActivity extends AppCompatActivity {
                     int status = statusIdx >= 0 ? cursor.getInt(statusIdx) : DownloadManager.STATUS_RUNNING;
                     long bytesSoFar = bytesSoFarIdx >= 0 ? cursor.getLong(bytesSoFarIdx) : 0L;
                     long totalBytes = totalBytesIdx >= 0 ? cursor.getLong(totalBytesIdx) : -1L;
-                    String title = titleIdx >= 0 ? cursor.getString(titleIdx) : "file_unduhan";
+                    String title = titleIdx >= 0 ? cursor.getString(titleIdx) : "file_unduhan.mp4";
                     String srcUrl = uriIdx >= 0 ? cursor.getString(uriIdx) : "";
 
                     int progress = 0;
@@ -727,11 +801,20 @@ public class MainActivity extends AppCompatActivity {
             }
             runOnUiThread(() -> {
                 String ua = webView.getSettings().getUserAgentString();
-                long id = startSystemDownload(url, ua, null, null);
+                long id = startSystemDownload(url, ua, null, null, fileName);
                 if (id > 0 && fileName != null && !fileName.trim().isEmpty()) {
-                    sendDownloadUpdateToWeb(id, fileName.trim(), url, 0, 0, 0, "downloading");
+                    String fixedName = resolveFileName(url, null, null, fileName);
+                    sendDownloadUpdateToWeb(id, fixedName, url, 0, 0, 0, "downloading");
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void cancelDownloadFromWeb(String idStr) {
+            if (idStr == null || idStr.trim().isEmpty()) {
+                return;
+            }
+            runOnUiThread(() -> cancelSystemDownload(idStr.trim()));
         }
     }
 
