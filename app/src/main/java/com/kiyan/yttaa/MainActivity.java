@@ -3,6 +3,7 @@ package com.kiyan.yttaa;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -33,12 +34,12 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.Toast;
 
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import org.json.JSONObject;
@@ -56,8 +57,6 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout webContainerLayout;
     private FrameLayout fullscreenContainer;
     private LinearLayout topBarLayout;
-    private HorizontalScrollView bottomBarScroll;
-    private LinearLayout bottomBarLayout;
 
     private WebView webView;
     private View customVideoView;
@@ -115,7 +114,6 @@ public class MainActivity extends AppCompatActivity {
                 1.0f
         ));
 
-        setupBottomBar();
         setContentView(mainColumnLayout);
 
         setupWebView();
@@ -136,13 +134,6 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        Button btnForward = makeBarButton("→", false);
-        btnForward.setOnClickListener(v -> {
-            if (webView != null && webView.canGoForward()) {
-                webView.goForward();
-            }
-        });
-
         Button btnReload = makeBarButton("↻", false);
         btnReload.setOnClickListener(v -> {
             if (webView != null) {
@@ -150,29 +141,73 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        Button btnCleanAd = makeBarButton("Bersih Iklan", false);
-        btnCleanAd.setOnClickListener(v -> {
-            injectAdCleanerJs(webView);
-            Toast.makeText(this, "Iklan dibersihkan", Toast.LENGTH_SHORT).show();
-        });
-
-        Button btnBeranda = makeBarButton("Beranda", true);
+        Button btnBeranda = makeBarButton("Beranda", false);
         btnBeranda.setOnClickListener(v -> {
             if (webView != null) {
                 webView.loadUrl(HOME_URL);
             }
         });
 
-        topBarLayout.addView(btnBack, barBtnParams(0, 1.0f));
-        topBarLayout.addView(btnForward, barBtnParams(dp(4), 1.0f));
-        topBarLayout.addView(btnReload, barBtnParams(dp(4), 1.0f));
-        topBarLayout.addView(btnCleanAd, barBtnParams(dp(4), 1.7f));
-        topBarLayout.addView(btnBeranda, barBtnParams(dp(4), 1.3f));
+        Button btnMenu = makeBarButton("Menu ▾", true);
+        btnMenu.setOnClickListener(v -> showTopMenuOptions());
+
+        topBarLayout.addView(btnBack, barBtnParams(0, 0.9f));
+        topBarLayout.addView(btnReload, barBtnParams(dp(5), 0.9f));
+        topBarLayout.addView(btnBeranda, barBtnParams(dp(5), 1.3f));
+        topBarLayout.addView(btnMenu, barBtnParams(dp(5), 1.5f));
 
         mainColumnLayout.addView(topBarLayout, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
         ));
+    }
+
+    private void showTopMenuOptions() {
+        String[] options = {
+                "Animasu",
+                "SSSTik",
+                "SaveFrom",
+                "Vookmail",
+                "Menu Unduhan",
+                "Bersihkan Iklan Halaman",
+                "Maju (→)"
+        };
+
+        new AlertDialog.Builder(this)
+                .setTitle("Pilihan Menu kiyan×yttaa")
+                .setItems(options, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            webView.loadUrl("https://animasu.me/");
+                            break;
+                        case 1:
+                            webView.loadUrl("https://ssstik.io/id");
+                            break;
+                        case 2:
+                            webView.loadUrl("https://savefrom.co.id/youtube-video-downloader");
+                            break;
+                        case 3:
+                            webView.loadUrl("https://www.vookmail.com/temporary-email-generator");
+                            break;
+                        case 4:
+                            webView.loadUrl(HOME_URL);
+                            progressHandler.postDelayed(() -> webView.evaluateJavascript(
+                                    "document.querySelectorAll('.nav-btn').forEach(b=>{if(b.dataset.tab==='downloads')b.click();});",
+                                    null
+                            ), 350);
+                            break;
+                        case 5:
+                            injectAdCleanerJs(webView);
+                            Toast.makeText(this, "Pembersih iklan dijalankan", Toast.LENGTH_SHORT).show();
+                            break;
+                        case 6:
+                            if (webView.canGoForward()) {
+                                webView.goForward();
+                            }
+                            break;
+                    }
+                })
+                .show();
     }
 
     private void setupLoadingBar() {
@@ -207,61 +242,13 @@ public class MainActivity extends AppCompatActivity {
         ));
     }
 
-    private void setupBottomBar() {
-        bottomBarScroll = new HorizontalScrollView(this);
-        bottomBarScroll.setHorizontalScrollBarEnabled(false);
-        bottomBarScroll.setBackgroundColor(Color.parseColor("#180E30"));
-        bottomBarScroll.setPadding(dp(8), dp(6), dp(8), dp(6));
-
-        bottomBarLayout = new LinearLayout(this);
-        bottomBarLayout.setOrientation(LinearLayout.HORIZONTAL);
-        bottomBarLayout.setGravity(Gravity.CENTER_VERTICAL);
-
-        Button btnBerandaBottom = makeBarButton("Beranda", true);
-        btnBerandaBottom.setOnClickListener(v -> webView.loadUrl(HOME_URL));
-
-        Button btnAnimasu = makeBarButton("Animasu", false);
-        btnAnimasu.setOnClickListener(v -> webView.loadUrl("https://animasu.me/"));
-
-        Button btnSsstik = makeBarButton("SSSTik", false);
-        btnSsstik.setOnClickListener(v -> webView.loadUrl("https://ssstik.io/id"));
-
-        Button btnSavefrom = makeBarButton("SaveFrom", false);
-        btnSavefrom.setOnClickListener(v -> webView.loadUrl("https://savefrom.co.id/youtube-video-downloader"));
-
-        Button btnVookmail = makeBarButton("Vookmail", false);
-        btnVookmail.setOnClickListener(v -> webView.loadUrl("https://www.vookmail.com/temporary-email-generator"));
-
-        Button btnDownloads = makeBarButton("Unduhan", false);
-        btnDownloads.setOnClickListener(v -> {
-            webView.loadUrl(HOME_URL);
-            progressHandler.postDelayed(() -> webView.evaluateJavascript(
-                    "document.querySelectorAll('.nav-btn').forEach(b=>{if(b.dataset.tab==='downloads')b.click();});",
-                    null
-            ), 350);
-        });
-
-        bottomBarLayout.addView(btnBerandaBottom, scrollBtnParams(0));
-        bottomBarLayout.addView(btnAnimasu, scrollBtnParams(dp(6)));
-        bottomBarLayout.addView(btnSsstik, scrollBtnParams(dp(6)));
-        bottomBarLayout.addView(btnSavefrom, scrollBtnParams(dp(6)));
-        bottomBarLayout.addView(btnVookmail, scrollBtnParams(dp(6)));
-        bottomBarLayout.addView(btnDownloads, scrollBtnParams(dp(6)));
-
-        bottomBarScroll.addView(bottomBarLayout);
-        mainColumnLayout.addView(bottomBarScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
-    }
-
     private Button makeBarButton(String label, boolean highlight) {
         Button btn = new Button(this);
         btn.setText(label);
         btn.setTextColor(Color.parseColor(highlight ? "#FFFFFF" : "#E8DCFF"));
         btn.setTextSize(12f);
         btn.setAllCaps(false);
-        btn.setPadding(dp(10), dp(4), dp(10), dp(4));
+        btn.setPadding(dp(8), dp(4), dp(8), dp(4));
         btn.setBackgroundColor(Color.parseColor(highlight ? "#7B2CBF" : "#28174D"));
         btn.setMinHeight(0);
         btn.setMinimumHeight(0);
@@ -270,12 +257,6 @@ public class MainActivity extends AppCompatActivity {
 
     private LinearLayout.LayoutParams barBtnParams(int leftMargin, float weight) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(36), weight);
-        p.leftMargin = leftMargin;
-        return p;
-    }
-
-    private LinearLayout.LayoutParams scrollBtnParams(int leftMargin) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
         p.leftMargin = leftMargin;
         return p;
     }
@@ -334,7 +315,6 @@ public class MainActivity extends AppCompatActivity {
         customViewCallback = callback;
 
         topBarLayout.setVisibility(View.GONE);
-        bottomBarScroll.setVisibility(View.GONE);
         webView.setVisibility(View.GONE);
 
         fullscreenContainer.removeAllViews();
@@ -343,6 +323,7 @@ public class MainActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
         fullscreenContainer.setVisibility(View.VISIBLE);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         setSystemBarsHidden(true);
     }
 
@@ -351,6 +332,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         setSystemBarsHidden(false);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         fullscreenContainer.setVisibility(View.GONE);
         fullscreenContainer.removeAllViews();
         customVideoView = null;
@@ -362,7 +344,6 @@ public class MainActivity extends AppCompatActivity {
 
         webView.setVisibility(View.VISIBLE);
         topBarLayout.setVisibility(View.VISIBLE);
-        bottomBarScroll.setVisibility(View.VISIBLE);
     }
 
     private void injectAdCleanerJs(WebView view) {
