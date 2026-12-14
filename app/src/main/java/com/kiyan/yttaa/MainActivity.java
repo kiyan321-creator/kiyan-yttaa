@@ -67,7 +67,6 @@ public class MainActivity extends AppCompatActivity {
     private static final String URL_SAVEFROM = "https://savefrom.co.id/youtube-video-downloader";
     private static final String URL_VOOKMAIL = "https://www.vookmail.com/temporary-email-generator";
 
-    private FrameLayout rootLayout;
     private LinearLayout mainColumnLayout;
     private FrameLayout webContainerLayout;
     private FrameLayout fullscreenContainer;
@@ -102,9 +101,6 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        rootLayout = new FrameLayout(this);
-        rootLayout.setBackgroundColor(Color.parseColor("#090514"));
-
         mainColumnLayout = new LinearLayout(this);
         mainColumnLayout.setOrientation(LinearLayout.VERTICAL);
         mainColumnLayout.setBackgroundColor(Color.parseColor("#090514"));
@@ -119,26 +115,21 @@ public class MainActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
+        fullscreenContainer = new FrameLayout(this);
+        fullscreenContainer.setBackgroundColor(Color.BLACK);
+        fullscreenContainer.setVisibility(View.GONE);
+        webContainerLayout.addView(fullscreenContainer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
         mainColumnLayout.addView(webContainerLayout, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0,
                 1.0f
         ));
 
-        rootLayout.addView(mainColumnLayout, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-        ));
-
-        fullscreenContainer = new FrameLayout(this);
-        fullscreenContainer.setBackgroundColor(Color.BLACK);
-        fullscreenContainer.setVisibility(View.GONE);
-        rootLayout.addView(fullscreenContainer, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-        ));
-
-        setContentView(rootLayout);
+        setContentView(mainColumnLayout);
 
         setupWebView();
         webView.loadUrl(HOME_URL);
@@ -199,9 +190,7 @@ public class MainActivity extends AppCompatActivity {
 
         Button btnBack = makeBarButton("←", false);
         btnBack.setOnClickListener(v -> {
-            if (customVideoView != null) {
-                exitFullscreenVideo();
-            } else if (webView != null && webView.canGoBack()) {
+            if (webView != null && webView.canGoBack()) {
                 webView.goBack();
             }
         });
@@ -403,8 +392,8 @@ public class MainActivity extends AppCompatActivity {
         customVideoView = view;
         customViewCallback = callback;
 
-        if (topBarLayout != null) topBarLayout.setVisibility(View.GONE);
-        if (mainColumnLayout != null) mainColumnLayout.setVisibility(View.GONE);
+        topBarLayout.setVisibility(View.GONE);
+        webView.setVisibility(View.GONE);
 
         fullscreenContainer.removeAllViews();
         fullscreenContainer.addView(view, new FrameLayout.LayoutParams(
@@ -413,7 +402,6 @@ public class MainActivity extends AppCompatActivity {
         ));
         fullscreenContainer.setVisibility(View.VISIBLE);
         fullscreenContainer.bringToFront();
-
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         setSystemBarsHidden(true);
     }
@@ -424,7 +412,6 @@ public class MainActivity extends AppCompatActivity {
         }
         setSystemBarsHidden(false);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-
         fullscreenContainer.setVisibility(View.GONE);
         fullscreenContainer.removeAllViews();
         customVideoView = null;
@@ -434,8 +421,8 @@ public class MainActivity extends AppCompatActivity {
             customViewCallback = null;
         }
 
-        if (mainColumnLayout != null) mainColumnLayout.setVisibility(View.VISIBLE);
-        if (topBarLayout != null) topBarLayout.setVisibility(View.VISIBLE);
+        webView.setVisibility(View.VISIBLE);
+        topBarLayout.setVisibility(View.VISIBLE);
     }
 
     private void injectAdCleanerJs(WebView view) {
