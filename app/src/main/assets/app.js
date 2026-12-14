@@ -45,6 +45,10 @@
 
   const fallbackTimers = {};
 
+  function hasNativeWebView() {
+    return Boolean(window.AndroidBridge && typeof window.AndroidBridge.openUrlInWebView === "function");
+  }
+
   function loadJson(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
@@ -136,13 +140,20 @@
     }
 
     els.currentPageLabel.textContent = state.currentTitle + " • " + target;
-    els.homeDashboard.style.display = "none";
-    els.webFrame.style.display = "block";
-    els.webFrame.src = target;
-
     addVisitHistory(state.currentTitle, target);
     updateFavIcon();
     highlightChip(target);
+
+    if (hasNativeWebView()) {
+      els.webFrame.style.display = "none";
+      els.webFrame.src = "about:blank";
+      els.homeDashboard.style.display = "flex";
+      window.AndroidBridge.openUrlInWebView(target);
+    } else {
+      els.homeDashboard.style.display = "none";
+      els.webFrame.style.display = "block";
+      els.webFrame.src = target;
+    }
   }
 
   function showHome() {
@@ -472,6 +483,15 @@
   els.btnFav.addEventListener("click", toggleFavorite);
 
   els.btnBack.addEventListener("click", () => {
+    if (hasNativeWebView()) {
+      if (state.navIndex > 0) {
+        state.navIndex -= 1;
+        openUrl(state.navHistory[state.navIndex], false);
+      } else {
+        showHome();
+      }
+      return;
+    }
     if (state.navIndex > 0) {
       state.navIndex -= 1;
       openUrl(state.navHistory[state.navIndex], false);
@@ -489,7 +509,11 @@
 
   els.btnReload.addEventListener("click", () => {
     if (state.currentUrl) {
-      els.webFrame.src = state.currentUrl;
+      if (hasNativeWebView()) {
+        window.AndroidBridge.openUrlInWebView(state.currentUrl);
+      } else {
+        els.webFrame.src = state.currentUrl;
+      }
     }
   });
 
