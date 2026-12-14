@@ -21,6 +21,7 @@ jobs:
 
       - name: Prepare Android SDK
         run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*mssql*
           sudo apt-get update -y
           sudo apt-get install -y wget unzip
           export ANDROID_HOME=/usr/local/lib/android/sdk
