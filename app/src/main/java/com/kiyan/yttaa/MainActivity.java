@@ -73,7 +73,6 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout webContainerLayout;
     private FrameLayout fullscreenContainer;
     private LinearLayout topBarLayout;
-    private LinearLayout bottomBarLayout;
 
     private WebView webView;
     private View customVideoView;
@@ -128,8 +127,7 @@ public class MainActivity extends AppCompatActivity {
                 1.0f
         ));
 
-        setupBottomBar();
-
+        // Tidak ada bar bawah native agar layar lebih lega dan tidak menumpuk.
         rootLayout.addView(mainColumnLayout, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -200,7 +198,7 @@ public class MainActivity extends AppCompatActivity {
         topBarLayout.setOrientation(LinearLayout.HORIZONTAL);
         topBarLayout.setGravity(Gravity.CENTER_VERTICAL);
         topBarLayout.setBackgroundColor(Color.parseColor("#180E30"));
-        topBarLayout.setPadding(dp(8), dp(5), dp(8), dp(5));
+        topBarLayout.setPadding(dp(8), dp(6), dp(8), dp(6));
 
         Button btnBack = makeBarButton("←", false);
         btnBack.setOnClickListener(v -> {
@@ -236,50 +234,8 @@ public class MainActivity extends AppCompatActivity {
         ));
     }
 
-    private void setupBottomBar() {
-        bottomBarLayout = new LinearLayout(this);
-        bottomBarLayout.setOrientation(LinearLayout.HORIZONTAL);
-        bottomBarLayout.setGravity(Gravity.CENTER_VERTICAL);
-        bottomBarLayout.setBackgroundColor(Color.parseColor("#140B29"));
-        bottomBarLayout.setPadding(dp(8), dp(4), dp(8), dp(4));
-
-        Button btnAnime = makeBarButton("Animasu", false);
-        btnAnime.setOnClickListener(v -> {
-            exitAnyFullscreen();
-            webView.loadUrl(URL_ANIMASU);
-        });
-
-        Button btnTiktok = makeBarButton("SSSTik", false);
-        btnTiktok.setOnClickListener(v -> {
-            exitAnyFullscreen();
-            webView.loadUrl(URL_SSSTIK);
-        });
-
-        Button btnYt = makeBarButton("SaveFrom", false);
-        btnYt.setOnClickListener(v -> {
-            exitAnyFullscreen();
-            webView.loadUrl(URL_SAVEFROM);
-        });
-
-        Button btnMail = makeBarButton("Vookmail", true);
-        btnMail.setOnClickListener(v -> {
-            exitAnyFullscreen();
-            webView.loadUrl(URL_VOOKMAIL);
-        });
-
-        bottomBarLayout.addView(btnAnime, barBtnParams(0, 1.0f));
-        bottomBarLayout.addView(btnTiktok, barBtnParams(dp(5), 1.0f));
-        bottomBarLayout.addView(btnYt, barBtnParams(dp(5), 1.0f));
-        bottomBarLayout.addView(btnMail, barBtnParams(dp(5), 1.0f));
-
-        mainColumnLayout.addView(bottomBarLayout, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
-    }
-
     private void showTopMenuOptions() {
-        String adStatusLabel = adBlockEnabled ? "Pemblokir Iklan: AKTIF (Matikan)" : "Pemblokir Iklan: MATI (Aktifkan)";
+        String adStatusLabel = adBlockEnabled ? "Blokir Iklan: AKTIF (Matikan)" : "Blokir Iklan: MATI (Aktifkan)";
         String[] options = {
                 "Animasu (Anime)",
                 "SSSTik (TikTok No Watermark)",
@@ -341,13 +297,12 @@ public class MainActivity extends AppCompatActivity {
 
         isManualWebFullscreen = true;
         topBarLayout.setVisibility(View.GONE);
-        bottomBarLayout.setVisibility(View.GONE);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         setSystemBarsHidden(true);
 
         String js = "(function(){" +
                 "const vid=document.querySelector('video');" +
-                "const target=vid||(Array.from(document.querySelectorAll('iframe')).find(f=>(f.offsetWidth*f.offsetHeight)>40000));" +
+                "const target=vid||(Array.from(document.querySelectorAll('iframe')).find(f=>(f.offsetWidth*f.offsetHeight)>25000));" +
                 "if(target){" +
                 "  if(!document.getElementById('__ky_fs_style')){" +
                 "    const st=document.createElement('style');" +
@@ -374,7 +329,6 @@ public class MainActivity extends AppCompatActivity {
             setSystemBarsHidden(false);
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             topBarLayout.setVisibility(View.VISIBLE);
-            bottomBarLayout.setVisibility(View.VISIBLE);
             if (webView != null) {
                 webView.evaluateJavascript(
                         "document.querySelectorAll('.__ky_fs_box').forEach(el=>el.classList.remove('__ky_fs_box'));",
@@ -420,7 +374,7 @@ public class MainActivity extends AppCompatActivity {
         Button btn = new Button(this);
         btn.setText(label);
         btn.setTextColor(Color.parseColor(highlight ? "#FFFFFF" : "#E8DCFF"));
-        btn.setTextSize(11.5f);
+        btn.setTextSize(12f);
         btn.setAllCaps(false);
         btn.setPadding(dp(6), dp(4), dp(6), dp(4));
         btn.setBackgroundColor(Color.parseColor(highlight ? "#7B2CBF" : "#28174D"));
@@ -430,7 +384,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private LinearLayout.LayoutParams barBtnParams(int leftMargin, float weight) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(34), weight);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(36), weight);
         p.leftMargin = leftMargin;
         return p;
     }
@@ -489,7 +443,6 @@ public class MainActivity extends AppCompatActivity {
         customViewCallback = callback;
 
         topBarLayout.setVisibility(View.GONE);
-        bottomBarLayout.setVisibility(View.GONE);
         mainColumnLayout.setVisibility(View.GONE);
 
         fullscreenContainer.removeAllViews();
@@ -522,7 +475,6 @@ public class MainActivity extends AppCompatActivity {
 
         mainColumnLayout.setVisibility(View.VISIBLE);
         topBarLayout.setVisibility(View.VISIBLE);
-        bottomBarLayout.setVisibility(View.VISIBLE);
     }
 
     private void injectAdCleanerJs(WebView view) {
@@ -559,15 +511,30 @@ public class MainActivity extends AppCompatActivity {
         view.evaluateJavascript(js, null);
     }
 
-    private boolean shouldBlockUrl(String url) {
+    private boolean isTrustedTargetUrl(String lowerUrl) {
+        return lowerUrl.contains("animasu")
+                || lowerUrl.contains("ssstik.io")
+                || lowerUrl.contains("savefrom")
+                || lowerUrl.contains("vookmail");
+    }
+
+    private boolean shouldBlockAdUrl(String url) {
         if (!adBlockEnabled || url == null || url.trim().isEmpty()) {
             return false;
         }
         String lower = url.toLowerCase(Locale.ROOT);
-        if (lower.contains("animasu") || lower.contains("ssstik") || lower.contains("savefrom") || lower.contains("vookmail")) {
+        if (isTrustedTargetUrl(lower)) {
             return false;
         }
-        return AdBlockHelper.isAdUrl(url) || isLikelyAdDomain(lower);
+        String[] blocked = {
+                "doubleclick.net", "googlesyndication.com", "adservice.google",
+                "adsterra", "popads", "propellerads", "exoclick", "juicyads",
+                "mgid.com", "taboola.com", "outbrain.com", "histats.com", "cnzz.com"
+        };
+        for (String b : blocked) {
+            if (lower.contains(b)) return true;
+        }
+        return false;
     }
 
     private void setupWebView() {
@@ -598,7 +565,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (shouldBlockUrl(url)) {
+                if (shouldBlockAdUrl(url)) {
                     return true;
                 }
                 if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) {
@@ -617,7 +584,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (shouldBlockUrl(url)) {
+                if (shouldBlockAdUrl(url)) {
                     return new WebResourceResponse(
                             "text/plain",
                             "utf-8",
@@ -652,7 +619,7 @@ public class MainActivity extends AppCompatActivity {
                     String failedUrl = request.getUrl() != null ? request.getUrl().toString() : "";
                     String desc = error != null && error.getDescription() != null
                             ? error.getDescription().toString()
-                            : "ERR_NAME_NOT_RESOLVED";
+                            : "ERR_FAILED";
                     showErrorPage(view, failedUrl, desc);
                 }
             }
@@ -666,7 +633,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 WebView.HitTestResult hit = view.getHitTestResult();
                 String extraUrl = hit != null ? hit.getExtra() : null;
-                if (extraUrl != null && !extraUrl.isEmpty() && !shouldBlockUrl(extraUrl)) {
+                if (extraUrl != null && !extraUrl.isEmpty() && !shouldBlockAdUrl(extraUrl)) {
                     view.loadUrl(extraUrl);
                 }
                 return false;
@@ -739,18 +706,6 @@ public class MainActivity extends AppCompatActivity {
                 startSystemDownload(url, userAgent, contentDisposition, mimeType, null);
             }
         });
-    }
-
-    private boolean isLikelyAdDomain(String lowerUrl) {
-        String[] blocked = {
-                "doubleclick.net", "googlesyndication.com", "adservice.google",
-                "adsterra", "popads", "propellerads", "exoclick", "juicyads",
-                "mgid.com", "taboola.com", "outbrain.com", "histats.com", "cnzz.com"
-        };
-        for (String b : blocked) {
-            if (lowerUrl.contains(b)) return true;
-        }
-        return false;
     }
 
     private String resolveFileName(String url, String contentDisposition, String mimeType, String customName) {
