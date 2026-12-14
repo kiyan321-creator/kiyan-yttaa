@@ -226,10 +226,10 @@ public class MainActivity extends AppCompatActivity {
     private void showTopMenuOptions() {
         String adLabel = adBlockEnabled ? "Blokir Iklan: AKTIF (Matikan)" : "Blokir Iklan: MATI (Aktifkan)";
         String[] options = {
-                "Animasu",
-                "SSSTik",
-                "SaveFrom",
-                "Vookmail",
+                "Animasu (Anime)",
+                "SSSTik (TikTok No WM)",
+                "SaveFrom (YouTube)",
+                "Vookmail (Email Generator)",
                 "Menu Unduhan",
                 "Bersihkan Iklan Halaman",
                 adLabel,
@@ -286,20 +286,6 @@ public class MainActivity extends AppCompatActivity {
                     }
                 })
                 .show();
-    }
-
-    private void syncHomeOverlayForUrl(WebView view, String url) {
-        if (view == null || url == null) return;
-        boolean isHomeAsset = url.startsWith("file:///android_asset/");
-        String js = "(function(){" +
-                "const isHome=" + isHomeAsset + ";" +
-                "const ids=['home-menu','homeMenu','beranda-menu','berandaMenu','top-menu','topMenu','bottom-nav','bottomNav'];" +
-                "ids.forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=isHome?'':'none';});" +
-                "document.querySelectorAll('[data-home-only],.home-only,.beranda-bar').forEach(el=>{" +
-                "  el.style.display=isHome?'':'none';" +
-                "});" +
-                "})();";
-        view.evaluateJavascript(js, null);
     }
 
     private void setupLoadingBar() {
@@ -530,7 +516,6 @@ public class MainActivity extends AppCompatActivity {
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
                 startLoadingAnim();
-                syncHomeOverlayForUrl(view, url);
                 notifyPageEvent("started", url);
             }
 
@@ -538,7 +523,6 @@ public class MainActivity extends AppCompatActivity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 stopLoadingAnim();
-                syncHomeOverlayForUrl(view, url);
                 injectAdCleanerJs(view);
                 notifyPageEvent("finished", url);
             }
@@ -710,6 +694,7 @@ public class MainActivity extends AppCompatActivity {
                 "<p>URL: " + safeUrl + "</p>" +
                 "<p>Detail: " + safeDesc + "</p>" +
                 "<button onclick=\"location.href='" + safeUrl + "'\">Muat Ulang</button>" +
+                "<button class='sec' onclick=\"window.AndroidBridge && window.AndroidBridge.openExternalUrl('" + safeUrl + "')\">Browser Luar</button>" +
                 "<button class='sec' onclick=\"location.href='" + HOME_URL + "'\">Beranda</button>" +
                 "</div></body></html>";
         view.loadDataWithBaseURL(failedUrl, html, "text/html", "utf-8", null);
@@ -937,6 +922,12 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public String getAppVersion() {
             return getAppVersionLabel();
+        }
+
+        @JavascriptInterface
+        public void openExternalUrl(String url) {
+            if (url == null || url.trim().isEmpty()) return;
+            runOnUiThread(() -> openDownloadInExternalBrowser(url.trim()));
         }
     }
 
