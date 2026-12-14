@@ -562,3 +562,82 @@ html, body {
   border-radius: var(--radius-md);
   background: rgba(255, 255, 255, 0.03);
 }
+
+/* Clean Web Preview Mode (sembunyikan menu atas & bawah yang tidak perlu) */
+.app-shell.web-preview-mode {
+  max-width: 100%;
+  padding: 0;
+  gap: 0;
+}
+
+.app-shell.web-preview-mode .top-bar,
+.app-shell.web-preview-mode .quick-strip,
+.app-shell.web-preview-mode .bottom-nav {
+  display: none !important;
+}
+
+.app-shell.web-preview-mode .viewport-area {
+  flex: 1;
+  height: 100%;
+}
+
+.app-shell.web-preview-mode .tab-panel {
+  padding-bottom: 0;
+}
+
+.app-shell.web-preview-mode #web-frame {
+  border: none;
+  border-radius: 0;
+}
+
+.preview-top-bar {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 6px 10px;
+  background: #180e30;
+  border-bottom: 1px solid var(--border-glass);
+  z-index: 30;
+}
+
+.btn-preview-menu {
+  background: linear-gradient(135deg, var(--accent-purple), #7209b7);
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.preview-menu-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 10px;
+  min-width: 185px;
+  border-radius: 14px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: rgba(24, 14, 48, 0.96);
+  z-index: 40;
+}
+
+.preview-menu-dropdown button {
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.preview-menu-dropdown button:hover,
+.preview-menu-dropdown button:active {
+  background: rgba(157, 78, 221, 0.35);
+}
