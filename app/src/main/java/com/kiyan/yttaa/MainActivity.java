@@ -6,8 +6,8 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
@@ -15,6 +15,8 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
 import android.webkit.CookieManager;
@@ -31,12 +33,12 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.Toast;
 
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import org.json.JSONObject;
@@ -48,12 +50,21 @@ import java.util.Set;
 public class MainActivity extends AppCompatActivity {
 
     private static final int FILE_CHOOSER_REQUEST = 1001;
+    private static final String HOME_URL = "file:///android_asset/index.html";
 
-    private FrameLayout rootLayout;
+    private LinearLayout mainColumnLayout;
+    private FrameLayout webContainerLayout;
+    private FrameLayout fullscreenContainer;
+    private LinearLayout topBarLayout;
+    private HorizontalScrollView bottomBarScroll;
+    private LinearLayout bottomBarLayout;
+
     private WebView webView;
+    private View customVideoView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
+
     private ProgressBar topProgressBar;
     private View loadingGlowBar;
-    private Button fabMenuBtn;
 
     private ValueCallback<Uri[]> filePathCallback;
     private final Handler progressHandler = new Handler(Looper.getMainLooper());
@@ -76,26 +87,97 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        rootLayout = new FrameLayout(this);
-        rootLayout.setBackgroundColor(Color.parseColor("#090514"));
+        mainColumnLayout = new LinearLayout(this);
+        mainColumnLayout.setOrientation(LinearLayout.VERTICAL);
+        mainColumnLayout.setBackgroundColor(Color.parseColor("#090514"));
 
+        setupTopBar();
+        setupLoadingBar();
+
+        webContainerLayout = new FrameLayout(this);
         webView = new WebView(this);
-        rootLayout.addView(webView, new FrameLayout.LayoutParams(
+        webContainerLayout.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        setupLoadingAnimationOverlay();
-        setupFloatingMenuButton();
-        setContentView(rootLayout);
+        fullscreenContainer = new FrameLayout(this);
+        fullscreenContainer.setBackgroundColor(Color.BLACK);
+        fullscreenContainer.setVisibility(View.GONE);
+        webContainerLayout.addView(fullscreenContainer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        mainColumnLayout.addView(webContainerLayout, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1.0f
+        ));
+
+        setupBottomBar();
+        setContentView(mainColumnLayout);
 
         setupWebView();
-        webView.loadUrl("https://animasu.me/");
+        webView.loadUrl(HOME_URL);
     }
 
-    private void setupLoadingAnimationOverlay() {
-        LinearLayout topWrap = new LinearLayout(this);
-        topWrap.setOrientation(LinearLayout.VERTICAL);
+    private void setupTopBar() {
+        topBarLayout = new LinearLayout(this);
+        topBarLayout.setOrientation(LinearLayout.HORIZONTAL);
+        topBarLayout.setGravity(Gravity.CENTER_VERTICAL);
+        topBarLayout.setBackgroundColor(Color.parseColor("#180E30"));
+        topBarLayout.setPadding(dp(8), dp(6), dp(8), dp(6));
+
+        Button btnBack = makeBarButton("←", false);
+        btnBack.setOnClickListener(v -> {
+            if (webView != null && webView.canGoBack()) {
+                webView.goBack();
+            }
+        });
+
+        Button btnForward = makeBarButton("→", false);
+        btnForward.setOnClickListener(v -> {
+            if (webView != null && webView.canGoForward()) {
+                webView.goForward();
+            }
+        });
+
+        Button btnReload = makeBarButton("↻", false);
+        btnReload.setOnClickListener(v -> {
+            if (webView != null) {
+                webView.reload();
+            }
+        });
+
+        Button btnCleanAd = makeBarButton("Bersih Iklan", false);
+        btnCleanAd.setOnClickListener(v -> {
+            injectAdCleanerJs(webView);
+            Toast.makeText(this, "Iklan dibersihkan", Toast.LENGTH_SHORT).show();
+        });
+
+        Button btnBeranda = makeBarButton("Beranda", true);
+        btnBeranda.setOnClickListener(v -> {
+            if (webView != null) {
+                webView.loadUrl(HOME_URL);
+            }
+        });
+
+        topBarLayout.addView(btnBack, barBtnParams(0, 1.0f));
+        topBarLayout.addView(btnForward, barBtnParams(dp(4), 1.0f));
+        topBarLayout.addView(btnReload, barBtnParams(dp(4), 1.0f));
+        topBarLayout.addView(btnCleanAd, barBtnParams(dp(4), 1.7f));
+        topBarLayout.addView(btnBeranda, barBtnParams(dp(4), 1.3f));
+
+        mainColumnLayout.addView(topBarLayout, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+    }
+
+    private void setupLoadingBar() {
+        LinearLayout loadWrap = new LinearLayout(this);
+        loadWrap.setOrientation(LinearLayout.VERTICAL);
 
         topProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         topProgressBar.setMax(100);
@@ -110,20 +192,92 @@ public class MainActivity extends AppCompatActivity {
         loadingGlowBar.setBackgroundColor(Color.parseColor("#56CFE1"));
         loadingGlowBar.setVisibility(View.GONE);
 
-        topWrap.addView(topProgressBar, new LinearLayout.LayoutParams(
+        loadWrap.addView(topProgressBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(4)
+                dp(3)
         ));
-        topWrap.addView(loadingGlowBar, new LinearLayout.LayoutParams(
+        loadWrap.addView(loadingGlowBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(2)
         ));
 
-        rootLayout.addView(topWrap, new FrameLayout.LayoutParams(
+        mainColumnLayout.addView(loadWrap, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP
+                ViewGroup.LayoutParams.WRAP_CONTENT
         ));
+    }
+
+    private void setupBottomBar() {
+        bottomBarScroll = new HorizontalScrollView(this);
+        bottomBarScroll.setHorizontalScrollBarEnabled(false);
+        bottomBarScroll.setBackgroundColor(Color.parseColor("#180E30"));
+        bottomBarScroll.setPadding(dp(8), dp(6), dp(8), dp(6));
+
+        bottomBarLayout = new LinearLayout(this);
+        bottomBarLayout.setOrientation(LinearLayout.HORIZONTAL);
+        bottomBarLayout.setGravity(Gravity.CENTER_VERTICAL);
+
+        Button btnBerandaBottom = makeBarButton("Beranda", true);
+        btnBerandaBottom.setOnClickListener(v -> webView.loadUrl(HOME_URL));
+
+        Button btnAnimasu = makeBarButton("Animasu", false);
+        btnAnimasu.setOnClickListener(v -> webView.loadUrl("https://animasu.me/"));
+
+        Button btnSsstik = makeBarButton("SSSTik", false);
+        btnSsstik.setOnClickListener(v -> webView.loadUrl("https://ssstik.io/id"));
+
+        Button btnSavefrom = makeBarButton("SaveFrom", false);
+        btnSavefrom.setOnClickListener(v -> webView.loadUrl("https://savefrom.co.id/youtube-video-downloader"));
+
+        Button btnVookmail = makeBarButton("Vookmail", false);
+        btnVookmail.setOnClickListener(v -> webView.loadUrl("https://www.vookmail.com/temporary-email-generator"));
+
+        Button btnDownloads = makeBarButton("Unduhan", false);
+        btnDownloads.setOnClickListener(v -> {
+            webView.loadUrl(HOME_URL);
+            progressHandler.postDelayed(() -> webView.evaluateJavascript(
+                    "document.querySelectorAll('.nav-btn').forEach(b=>{if(b.dataset.tab==='downloads')b.click();});",
+                    null
+            ), 350);
+        });
+
+        bottomBarLayout.addView(btnBerandaBottom, scrollBtnParams(0));
+        bottomBarLayout.addView(btnAnimasu, scrollBtnParams(dp(6)));
+        bottomBarLayout.addView(btnSsstik, scrollBtnParams(dp(6)));
+        bottomBarLayout.addView(btnSavefrom, scrollBtnParams(dp(6)));
+        bottomBarLayout.addView(btnVookmail, scrollBtnParams(dp(6)));
+        bottomBarLayout.addView(btnDownloads, scrollBtnParams(dp(6)));
+
+        bottomBarScroll.addView(bottomBarLayout);
+        mainColumnLayout.addView(bottomBarScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+    }
+
+    private Button makeBarButton(String label, boolean highlight) {
+        Button btn = new Button(this);
+        btn.setText(label);
+        btn.setTextColor(Color.parseColor(highlight ? "#FFFFFF" : "#E8DCFF"));
+        btn.setTextSize(12f);
+        btn.setAllCaps(false);
+        btn.setPadding(dp(10), dp(4), dp(10), dp(4));
+        btn.setBackgroundColor(Color.parseColor(highlight ? "#7B2CBF" : "#28174D"));
+        btn.setMinHeight(0);
+        btn.setMinimumHeight(0);
+        return btn;
+    }
+
+    private LinearLayout.LayoutParams barBtnParams(int leftMargin, float weight) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(36), weight);
+        p.leftMargin = leftMargin;
+        return p;
+    }
+
+    private LinearLayout.LayoutParams scrollBtnParams(int leftMargin) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+        p.leftMargin = leftMargin;
+        return p;
     }
 
     private void startLoadingAnim() {
@@ -146,72 +300,77 @@ public class MainActivity extends AppCompatActivity {
         }, 250);
     }
 
-    private void setupFloatingMenuButton() {
-        fabMenuBtn = new Button(this);
-        fabMenuBtn.setText("KY");
-        fabMenuBtn.setTextColor(Color.WHITE);
-        fabMenuBtn.setTextSize(13f);
-        fabMenuBtn.setAllCaps(false);
-
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(999));
-        bg.setColor(Color.parseColor("#9D4EDD"));
-        bg.setStroke(dp(1), Color.parseColor("#56CFE1"));
-        fabMenuBtn.setBackground(bg);
-        fabMenuBtn.setElevation(dp(8));
-
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(46), dp(46));
-        params.gravity = Gravity.BOTTOM | Gravity.END;
-        params.setMargins(dp(16), dp(16), dp(16), dp(72));
-
-        fabMenuBtn.setOnClickListener(v -> showQuickActionDialog());
-        rootLayout.addView(fabMenuBtn, params);
+    private void setSystemBarsHidden(boolean hide) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                if (hide) {
+                    controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                    controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                } else {
+                    controller.show(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                }
+            }
+        } else {
+            View decor = getWindow().getDecorView();
+            if (hide) {
+                decor.setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                );
+            } else {
+                decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+            }
+        }
     }
 
-    private void showQuickActionDialog() {
-        String[] items = {
-                "Buka Portal Hub (index.html)",
-                "Buka Animasu (https://animasu.me/)",
-                "Buka SSSTik",
-                "Buka SaveFrom",
-                "Buka Vookmail",
-                "Bersihkan Iklan Halaman Sekarang",
-                "Muat Ulang Halaman"
-        };
+    private void enterFullscreenVideo(View view, WebChromeClient.CustomViewCallback callback) {
+        if (customVideoView != null) {
+            callback.onCustomViewHidden();
+            return;
+        }
+        customVideoView = view;
+        customViewCallback = callback;
 
-        new AlertDialog.Builder(this)
-                .setTitle("kiyan×yttaa Menu")
-                .setItems(items, (dialog, which) -> {
-                    switch (which) {
-                        case 0:
-                            webView.loadUrl("file:///android_asset/index.html");
-                            break;
-                        case 1:
-                            webView.loadUrl("https://animasu.me/");
-                            break;
-                        case 2:
-                            webView.loadUrl("https://ssstik.io/id");
-                            break;
-                        case 3:
-                            webView.loadUrl("https://savefrom.co.id/youtube-video-downloader");
-                            break;
-                        case 4:
-                            webView.loadUrl("https://www.vookmail.com/temporary-email-generator");
-                            break;
-                        case 5:
-                            injectAdCleanerJs(webView);
-                            Toast.makeText(this, "Pembersih iklan dijalankan", Toast.LENGTH_SHORT).show();
-                            break;
-                        case 6:
-                            webView.reload();
-                            break;
-                    }
-                })
-                .show();
+        topBarLayout.setVisibility(View.GONE);
+        bottomBarScroll.setVisibility(View.GONE);
+        webView.setVisibility(View.GONE);
+
+        fullscreenContainer.removeAllViews();
+        fullscreenContainer.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        fullscreenContainer.setVisibility(View.VISIBLE);
+        setSystemBarsHidden(true);
+    }
+
+    private void exitFullscreenVideo() {
+        if (customVideoView == null) {
+            return;
+        }
+        setSystemBarsHidden(false);
+        fullscreenContainer.setVisibility(View.GONE);
+        fullscreenContainer.removeAllViews();
+        customVideoView = null;
+
+        if (customViewCallback != null) {
+            customViewCallback.onCustomViewHidden();
+            customViewCallback = null;
+        }
+
+        webView.setVisibility(View.VISIBLE);
+        topBarLayout.setVisibility(View.VISIBLE);
+        bottomBarScroll.setVisibility(View.VISIBLE);
     }
 
     private void injectAdCleanerJs(WebView view) {
         if (view == null) return;
+        String currentUrl = view.getUrl();
+        if (currentUrl != null && currentUrl.startsWith("file:///android_asset/")) {
+            return;
+        }
         String js = "(function(){" +
                 "const badWords=['slot','gacor','spin','togel','casino','judol','ads','banner','popup','iklan','adsterra','propeller','popads'];" +
                 "function clean(){" +
@@ -221,9 +380,9 @@ public class MainActivity extends AppCompatActivity {
                 "    const id=(el.id||'').toString().toLowerCase();" +
                 "    const src=(el.getAttribute('src')||el.getAttribute('href')||'').toLowerCase();" +
                 "    const st=window.getComputedStyle(el);" +
-                "    const isFixed=(st.position==='fixed'||st.position==='sticky') && !el.closest('header,nav');" +
+                "    const isFixed=(st.position==='fixed'||st.position==='sticky') && !el.closest('header,nav,video');" +
                 "    const hit=badWords.some(w=>cls.includes(w)||id.includes(w)||src.includes(w)||(txt.length>0 && txt.length<140 && (txt.includes('slot')||txt.includes('gacor')||txt.includes('tutup iklan'))));" +
-                "    if(hit || (isFixed && el.tagName!=='BUTTON' && el.tagName!=='INPUT')){" +
+                "    if(hit || (isFixed && el.tagName!=='BUTTON' && el.tagName!=='INPUT' && el.tagName!=='VIDEO')){" +
                 "      el.style.setProperty('display','none','important');" +
                 "      el.style.setProperty('visibility','hidden','important');" +
                 "      el.style.setProperty('height','0px','important');" +
@@ -324,6 +483,16 @@ public class MainActivity extends AppCompatActivity {
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                enterFullscreenVideo(view, callback);
+            }
+
+            @Override
+            public void onHideCustomView() {
+                exitFullscreenVideo();
+            }
+
+            @Override
             public void onProgressChanged(WebView view, int newProgress) {
                 super.onProgressChanged(view, newProgress);
                 if (newProgress < 100) {
@@ -412,7 +581,7 @@ public class MainActivity extends AppCompatActivity {
                 "<p>URL: " + safeUrl + "</p>" +
                 "<p>Detail: " + safeDesc + "</p>" +
                 "<button onclick=\"location.href='" + safeUrl + "'\">Muat Ulang</button>" +
-                "<button class='sec' onclick=\"location.href='https://animasu.me/'\">Animasu</button>" +
+                "<button class='sec' onclick=\"location.href='" + HOME_URL + "'\">Beranda</button>" +
                 "</div></body></html>";
         view.loadDataWithBaseURL(failedUrl, html, "text/html", "utf-8", null);
     }
@@ -600,7 +769,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
+        if (customVideoView != null) {
+            exitFullscreenVideo();
+        } else if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
             super.onBackPressed();
