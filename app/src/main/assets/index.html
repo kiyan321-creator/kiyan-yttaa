@@ -11,7 +11,20 @@
   <div class="bg-orb orb-2"></div>
   <div class="bg-orb orb-3"></div>
 
-  <div class="app-shell">
+  <div class="app-shell" id="app-shell">
+    <!-- Clean Preview Top Bar (hanya tombol Menu saat masuk web preview) -->
+    <div class="preview-top-bar" id="preview-top-bar" style="display: none;">
+      <button class="btn-preview-menu" id="btn-preview-menu">Menu ▾</button>
+      <div class="preview-menu-dropdown glass" id="preview-menu-dropdown" style="display: none;">
+        <button data-preview-action="home">Beranda</button>
+        <button data-preview-action="back">Kembali (←)</button>
+        <button data-preview-action="forward">Maju (→)</button>
+        <button data-preview-action="reload">Muat Ulang (↻)</button>
+        <button data-preview-action="external">Buka di Tab Baru ↗</button>
+        <button data-preview-action="fav">Simpan Favorit (☆)</button>
+        <button data-preview-action="downloads">Menu Unduhan</button>
+      </div>
+    </div>
     <!-- Header Glassmorphism -->
     <header class="top-bar glass">
       <div class="brand-wrap">
