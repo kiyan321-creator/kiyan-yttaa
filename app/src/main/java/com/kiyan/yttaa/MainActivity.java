@@ -5,11 +5,18 @@ import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.Animation;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
@@ -22,9 +29,14 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.Toast;
 
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import org.json.JSONObject;
@@ -37,7 +49,12 @@ public class MainActivity extends AppCompatActivity {
 
     private static final int FILE_CHOOSER_REQUEST = 1001;
 
+    private FrameLayout rootLayout;
     private WebView webView;
+    private ProgressBar topProgressBar;
+    private View loadingGlowBar;
+    private Button fabMenuBtn;
+
     private ValueCallback<Uri[]> filePathCallback;
     private final Handler progressHandler = new Handler(Looper.getMainLooper());
     private final Set<Long> trackedDownloadIds = new HashSet<>();
@@ -59,11 +76,167 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(Color.parseColor("#090514"));
+
         webView = new WebView(this);
-        setContentView(webView);
+        rootLayout.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        setupLoadingAnimationOverlay();
+        setupFloatingMenuButton();
+        setContentView(rootLayout);
 
         setupWebView();
-        webView.loadUrl("file:///android_asset/index.html");
+        webView.loadUrl("https://animasu.me/");
+    }
+
+    private void setupLoadingAnimationOverlay() {
+        LinearLayout topWrap = new LinearLayout(this);
+        topWrap.setOrientation(LinearLayout.VERTICAL);
+
+        topProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        topProgressBar.setMax(100);
+        topProgressBar.setProgress(0);
+        topProgressBar.setVisibility(View.GONE);
+        topProgressBar.getProgressDrawable().setColorFilter(
+                Color.parseColor("#C77DFF"),
+                android.graphics.PorterDuff.Mode.SRC_IN
+        );
+
+        loadingGlowBar = new View(this);
+        loadingGlowBar.setBackgroundColor(Color.parseColor("#56CFE1"));
+        loadingGlowBar.setVisibility(View.GONE);
+
+        topWrap.addView(topProgressBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(4)
+        ));
+        topWrap.addView(loadingGlowBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(2)
+        ));
+
+        rootLayout.addView(topWrap, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP
+        ));
+    }
+
+    private void startLoadingAnim() {
+        topProgressBar.setVisibility(View.VISIBLE);
+        loadingGlowBar.setVisibility(View.VISIBLE);
+        AlphaAnimation pulse = new AlphaAnimation(0.25f, 1.0f);
+        pulse.setDuration(450);
+        pulse.setRepeatMode(Animation.REVERSE);
+        pulse.setRepeatCount(Animation.INFINITE);
+        loadingGlowBar.startAnimation(pulse);
+    }
+
+    private void stopLoadingAnim() {
+        loadingGlowBar.clearAnimation();
+        loadingGlowBar.setVisibility(View.GONE);
+        topProgressBar.setProgress(100);
+        progressHandler.postDelayed(() -> {
+            topProgressBar.setVisibility(View.GONE);
+            topProgressBar.setProgress(0);
+        }, 250);
+    }
+
+    private void setupFloatingMenuButton() {
+        fabMenuBtn = new Button(this);
+        fabMenuBtn.setText("KY");
+        fabMenuBtn.setTextColor(Color.WHITE);
+        fabMenuBtn.setTextSize(13f);
+        fabMenuBtn.setAllCaps(false);
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(999));
+        bg.setColor(Color.parseColor("#9D4EDD"));
+        bg.setStroke(dp(1), Color.parseColor("#56CFE1"));
+        fabMenuBtn.setBackground(bg);
+        fabMenuBtn.setElevation(dp(8));
+
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(46), dp(46));
+        params.gravity = Gravity.BOTTOM | Gravity.END;
+        params.setMargins(dp(16), dp(16), dp(16), dp(72));
+
+        fabMenuBtn.setOnClickListener(v -> showQuickActionDialog());
+        rootLayout.addView(fabMenuBtn, params);
+    }
+
+    private void showQuickActionDialog() {
+        String[] items = {
+                "Buka Portal Hub (index.html)",
+                "Buka Animasu (https://animasu.me/)",
+                "Buka SSSTik",
+                "Buka SaveFrom",
+                "Buka Vookmail",
+                "Bersihkan Iklan Halaman Sekarang",
+                "Muat Ulang Halaman"
+        };
+
+        new AlertDialog.Builder(this)
+                .setTitle("kiyan×yttaa Menu")
+                .setItems(items, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            webView.loadUrl("file:///android_asset/index.html");
+                            break;
+                        case 1:
+                            webView.loadUrl("https://animasu.me/");
+                            break;
+                        case 2:
+                            webView.loadUrl("https://ssstik.io/id");
+                            break;
+                        case 3:
+                            webView.loadUrl("https://savefrom.co.id/youtube-video-downloader");
+                            break;
+                        case 4:
+                            webView.loadUrl("https://www.vookmail.com/temporary-email-generator");
+                            break;
+                        case 5:
+                            injectAdCleanerJs(webView);
+                            Toast.makeText(this, "Pembersih iklan dijalankan", Toast.LENGTH_SHORT).show();
+                            break;
+                        case 6:
+                            webView.reload();
+                            break;
+                    }
+                })
+                .show();
+    }
+
+    private void injectAdCleanerJs(WebView view) {
+        if (view == null) return;
+        String js = "(function(){" +
+                "const badWords=['slot','gacor','spin','togel','casino','judol','ads','banner','popup','iklan','adsterra','propeller','popads'];" +
+                "function clean(){" +
+                "  document.querySelectorAll('iframe,ins,a,div,section').forEach(el=>{" +
+                "    const txt=(el.innerText||'').toLowerCase();" +
+                "    const cls=(el.className||'').toString().toLowerCase();" +
+                "    const id=(el.id||'').toString().toLowerCase();" +
+                "    const src=(el.getAttribute('src')||el.getAttribute('href')||'').toLowerCase();" +
+                "    const st=window.getComputedStyle(el);" +
+                "    const isFixed=(st.position==='fixed'||st.position==='sticky') && !el.closest('header,nav');" +
+                "    const hit=badWords.some(w=>cls.includes(w)||id.includes(w)||src.includes(w)||(txt.length>0 && txt.length<140 && (txt.includes('slot')||txt.includes('gacor')||txt.includes('tutup iklan'))));" +
+                "    if(hit || (isFixed && el.tagName!=='BUTTON' && el.tagName!=='INPUT')){" +
+                "      el.style.setProperty('display','none','important');" +
+                "      el.style.setProperty('visibility','hidden','important');" +
+                "      el.style.setProperty('height','0px','important');" +
+                "    }" +
+                "  });" +
+                "}" +
+                "clean();" +
+                "if(!window.__kyAdObserver){" +
+                "  window.__kyAdObserver=new MutationObserver(clean);" +
+                "  window.__kyAdObserver.observe(document.documentElement,{childList:true,subtree:true});" +
+                "}" +
+                "})();";
+        view.evaluateJavascript(js, null);
     }
 
     private void setupWebView() {
@@ -91,7 +264,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (AdBlockHelper.isAdUrl(url)) {
+                if (AdBlockHelper.isAdUrl(url) || isLikelyAdDomain(url)) {
                     return true;
                 }
                 if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) {
@@ -110,7 +283,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (AdBlockHelper.isAdUrl(url)) {
+                if (AdBlockHelper.isAdUrl(url) || isLikelyAdDomain(url)) {
                     return new WebResourceResponse(
                             "text/plain",
                             "utf-8",
@@ -123,12 +296,15 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
+                startLoadingAnim();
                 notifyPageEvent("started", url);
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                stopLoadingAnim();
+                injectAdCleanerJs(view);
                 notifyPageEvent("finished", url);
             }
 
@@ -136,6 +312,7 @@ public class MainActivity extends AppCompatActivity {
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 super.onReceivedError(view, request, error);
                 if (request != null && request.isForMainFrame()) {
+                    stopLoadingAnim();
                     String failedUrl = request.getUrl() != null ? request.getUrl().toString() : "";
                     String desc = error != null && error.getDescription() != null
                             ? error.getDescription().toString()
@@ -146,6 +323,23 @@ public class MainActivity extends AppCompatActivity {
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                super.onProgressChanged(view, newProgress);
+                if (newProgress < 100) {
+                    if (topProgressBar.getVisibility() != View.VISIBLE) {
+                        startLoadingAnim();
+                    }
+                    topProgressBar.setProgress(Math.max(8, newProgress));
+                    if (newProgress > 35) {
+                        injectAdCleanerJs(view);
+                    }
+                } else {
+                    stopLoadingAnim();
+                    injectAdCleanerJs(view);
+                }
+            }
+
             @Override
             public boolean onShowFileChooser(
                     WebView webView,
@@ -181,31 +375,23 @@ public class MainActivity extends AppCompatActivity {
                 if (url == null || url.trim().isEmpty()) {
                     return;
                 }
-
-                if (url.startsWith("blob:")) {
-                    String safeUrl = url.replace("'", "\\'");
-                    String js = "javascript:(function(){" +
-                            "var xhr=new XMLHttpRequest();" +
-                            "xhr.open('GET','" + safeUrl + "',true);" +
-                            "xhr.responseType='blob';" +
-                            "xhr.onload=function(){" +
-                            "if(this.status===200){" +
-                            "var reader=new FileReader();" +
-                            "reader.onloadend=function(){" +
-                            "if(window.AndroidBridge){window.AndroidBridge.receiveBlobBase64(reader.result,'download_' + Date.now() + '.mp4');}" +
-                            "};" +
-                            "reader.readAsDataURL(this.response);" +
-                            "}" +
-                            "};" +
-                            "xhr.send();" +
-                            "})()";
-                    webView.evaluateJavascript(js, null);
-                    return;
-                }
-
                 startSystemDownload(url, userAgent, contentDisposition, mimeType);
             }
         });
+    }
+
+    private boolean isLikelyAdDomain(String url) {
+        if (url == null) return false;
+        String lower = url.toLowerCase();
+        String[] blocked = {
+                "doubleclick.net", "googlesyndication.com", "adservice.google",
+                "adsterra", "popads", "propellerads", "exoclick", "juicyads",
+                "mgid.com", "taboola.com", "outbrain.com", "histats.com", "cnzz.com"
+        };
+        for (String b : blocked) {
+            if (lower.contains(b)) return true;
+        }
+        return false;
     }
 
     private void showErrorPage(WebView view, String failedUrl, String description) {
@@ -224,9 +410,9 @@ public class MainActivity extends AppCompatActivity {
                 ".sec{background:rgba(255,255,255,0.1);}</style></head><body><div class='box'>" +
                 "<h2>Halaman Tidak Dapat Dimuat</h2>" +
                 "<p>URL: " + safeUrl + "</p>" +
-                "<p>Detail: " + safeDesc + " (Cek koneksi/DNS atau domain situs)</p>" +
+                "<p>Detail: " + safeDesc + "</p>" +
                 "<button onclick=\"location.href='" + safeUrl + "'\">Muat Ulang</button>" +
-                "<button class='sec' onclick=\"location.href='file:///android_asset/index.html'\">Beranda</button>" +
+                "<button class='sec' onclick=\"location.href='https://animasu.me/'\">Animasu</button>" +
                 "</div></body></html>";
         view.loadDataWithBaseURL(failedUrl, html, "text/html", "utf-8", null);
     }
@@ -379,6 +565,10 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
     private class AndroidBridge {
         @JavascriptInterface
         public void startDownloadFromWeb(String url, String fileName) {
@@ -390,57 +580,6 @@ public class MainActivity extends AppCompatActivity {
                 long id = startSystemDownload(url, ua, null, null);
                 if (id > 0 && fileName != null && !fileName.trim().isEmpty()) {
                     sendDownloadUpdateToWeb(id, fileName.trim(), url, 0, 0, 0, "downloading");
-                }
-            });
-        }
-
-        @JavascriptInterface
-        public void receiveBlobBase64(String dataUrl, String suggestedName) {
-            if (dataUrl == null || !dataUrl.contains(",")) {
-                return;
-            }
-            runOnUiThread(() -> {
-                try {
-                    String[] parts = dataUrl.split(",", 2);
-                    String meta = parts[0];
-                    String base64Data = parts[1];
-                    String ext = ".bin";
-                    if (meta.contains("video/mp4")) ext = ".mp4";
-                    else if (meta.contains("video/webm")) ext = ".webm";
-                    else if (meta.contains("audio/mpeg")) ext = ".mp3";
-                    else if (meta.contains("image/jpeg")) ext = ".jpg";
-                    else if (meta.contains("image/png")) ext = ".png";
-
-                    byte[] decoded = android.util.Base64.decode(base64Data, android.util.Base64.DEFAULT);
-                    String cleanName = (suggestedName != null && !suggestedName.isEmpty())
-                            ? suggestedName
-                            : ("kiyan_yttaa_" + System.currentTimeMillis() + ext);
-                    if (!cleanName.contains(".")) {
-                        cleanName += ext;
-                    }
-
-                    java.io.File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                    if (!dir.exists()) {
-                        dir.mkdirs();
-                    }
-                    java.io.File outFile = new java.io.File(dir, cleanName);
-                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
-                        fos.write(decoded);
-                    }
-
-                    long fakeId = System.currentTimeMillis();
-                    sendDownloadUpdateToWeb(
-                            fakeId,
-                            cleanName,
-                            "blob:download",
-                            100,
-                            decoded.length,
-                            decoded.length,
-                            "completed"
-                    );
-                    Toast.makeText(MainActivity.this, "Tersimpan di Downloads: " + cleanName, Toast.LENGTH_SHORT).show();
-                } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "Gagal menyimpan file blob", Toast.LENGTH_SHORT).show();
                 }
             });
         }
