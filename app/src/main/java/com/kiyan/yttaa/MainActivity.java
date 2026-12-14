@@ -253,11 +253,11 @@ public class MainActivity extends AppCompatActivity {
             DownloadManager.Query query = new DownloadManager.Query().setFilterById(id);
             try (Cursor cursor = dm.query(query)) {
                 if (cursor != null && cursor.moveToFirst()) {
-                    int statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
-                    int bytesSoFarIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_SO_FAR);
-                    int totalBytesIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES);
-                    int titleIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TITLE);
-                    int uriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_URI);
+                    int statusIdx = cursor.getColumnIndex("status");
+                    int bytesSoFarIdx = cursor.getColumnIndex("bytes_so_far");
+                    int totalBytesIdx = cursor.getColumnIndex("total_size");
+                    int titleIdx = cursor.getColumnIndex("title");
+                    int uriIdx = cursor.getColumnIndex("uri");
 
                     int status = statusIdx >= 0 ? cursor.getInt(statusIdx) : DownloadManager.STATUS_RUNNING;
                     long bytesSoFar = bytesSoFarIdx >= 0 ? cursor.getLong(bytesSoFarIdx) : 0L;
