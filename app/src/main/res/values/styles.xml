@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.KiyanYttaa" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#9D4EDD</item>
+        <item name="colorPrimaryDark">#0B0718</item>
+        <item name="colorAccent">#C77DFF</item>
+        <item name="android:windowBackground">#0B0718</item>
+        <item name="android:statusBarColor">#0B0718</item>
+        <item name="android:navigationBarColor">#0B0718</item>
+    </style>
+</resources>
