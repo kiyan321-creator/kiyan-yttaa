@@ -10,19 +10,24 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
@@ -37,6 +42,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -52,7 +58,10 @@ import androidx.core.content.ContextCompat;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.net.URLEncoder;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -71,6 +80,7 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout webContainerLayout;
     private FrameLayout fullscreenContainer;
     private LinearLayout topBarLayout;
+    private EditText topUrlInput;
 
     private WebView webView;
     private View customVideoView;
@@ -83,6 +93,7 @@ public class MainActivity extends AppCompatActivity {
     private ValueCallback<Uri[]> filePathCallback;
     private final Handler progressHandler = new Handler(Looper.getMainLooper());
     private final Set<Long> trackedDownloadIds = new HashSet<>();
+    private final List<JSONObject> pendingFavorites = new ArrayList<>();
     private boolean isPollingDownloads = false;
 
     private final Runnable downloadProgressRunnable = new Runnable() {
@@ -184,13 +195,53 @@ public class MainActivity extends AppCompatActivity {
     private void setupTopBar() {
         topBarLayout = new LinearLayout(this);
         topBarLayout.setOrientation(LinearLayout.HORIZONTAL);
-        topBarLayout.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        topBarLayout.setGravity(Gravity.CENTER_VERTICAL);
         topBarLayout.setBackgroundColor(Color.parseColor("#180E30"));
-        topBarLayout.setPadding(dp(10), dp(6), dp(10), dp(6));
+        topBarLayout.setPadding(dp(8), dp(6), dp(8), dp(6));
         topBarLayout.setVisibility(View.GONE);
 
+        topUrlInput = new EditText(this);
+        topUrlInput.setHint("Ketik URL atau cari...");
+        topUrlInput.setHintTextColor(Color.parseColor("#9E8CC2"));
+        topUrlInput.setTextColor(Color.parseColor("#F5EFFF"));
+        topUrlInput.setTextSize(13f);
+        topUrlInput.setSingleLine(true);
+        topUrlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        topUrlInput.setImeOptions(EditorInfo.IME_ACTION_GO);
+        topUrlInput.setPadding(dp(12), dp(6), dp(12), dp(6));
+        topUrlInput.setSelectAllOnFocus(true);
+
+        GradientDrawable inputBg = new GradientDrawable();
+        inputBg.setColor(Color.parseColor("#0B0619"));
+        inputBg.setCornerRadius(dp(10));
+        inputBg.setStroke(dp(1), Color.parseColor("#5A2E8A"));
+        topUrlInput.setBackground(inputBg);
+
+        topUrlInput.setOnEditorActionListener((v, actionId, event) -> {
+            boolean isGo = actionId == EditorInfo.IME_ACTION_GO
+                    || actionId == EditorInfo.IME_ACTION_SEARCH
+                    || actionId == EditorInfo.IME_ACTION_DONE
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == KeyEvent.ACTION_DOWN);
+            if (isGo) {
+                loadUrlOrSearch(topUrlInput.getText().toString());
+                hideKeyboard(topUrlInput);
+                topUrlInput.clearFocus();
+                return true;
+            }
+            return false;
+        });
+
+        LinearLayout.LayoutParams urlParams = new LinearLayout.LayoutParams(
+                0,
+                dp(34),
+                1.0f
+        );
+        urlParams.rightMargin = dp(8);
+        topBarLayout.addView(topUrlInput, urlParams);
+
         Button btnMenu = makeBarButton("Menu ▾", true);
-        btnMenu.setPadding(dp(16), dp(6), dp(16), dp(6));
+        btnMenu.setPadding(dp(14), dp(6), dp(14), dp(6));
         btnMenu.setOnClickListener(v -> showTopMenuOptions());
 
         LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(
@@ -205,10 +256,44 @@ public class MainActivity extends AppCompatActivity {
         ));
     }
 
+    private void loadUrlOrSearch(String rawInput) {
+        if (webView == null || rawInput == null) return;
+        String trimmed = rawInput.trim();
+        if (trimmed.isEmpty()) return;
+
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        String targetUrl;
+        if (lower.startsWith("http://") || lower.startsWith("https://")) {
+            targetUrl = trimmed;
+        } else if (trimmed.contains(".") && !trimmed.contains(" ")) {
+            targetUrl = "https://" + trimmed;
+        } else {
+            try {
+                targetUrl = "https://www.google.com/search?q=" + URLEncoder.encode(trimmed, "UTF-8");
+            } catch (Exception e) {
+                targetUrl = "https://www.google.com/search?q=" + Uri.encode(trimmed);
+            }
+        }
+        webView.loadUrl(targetUrl);
+    }
+
+    private void hideKeyboard(View view) {
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null && view != null) {
+                imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     private void updateTopBarVisibility(String url) {
         if (topBarLayout == null) return;
         boolean isHome = url == null || url.startsWith("file:///android_asset/");
         topBarLayout.setVisibility(isHome ? View.GONE : View.VISIBLE);
+        if (!isHome && topUrlInput != null && !topUrlInput.hasFocus()) {
+            topUrlInput.setText(url);
+        }
     }
 
     private void showTopMenuOptions() {
@@ -218,6 +303,7 @@ public class MainActivity extends AppCompatActivity {
                 "Kembali (←)",
                 "Maju (→)",
                 "Muat Ulang (↻)",
+                "Simpan ke Favorit (☆)",
                 "Animasu (Anime)",
                 "SSSTik (TikTok No WM)",
                 "SaveFrom (YouTube)",
@@ -249,29 +335,32 @@ public class MainActivity extends AppCompatActivity {
                             webView.reload();
                             break;
                         case 4:
-                            webView.loadUrl(URL_ANIMASU);
+                            saveCurrentPageToFavorites();
                             break;
                         case 5:
-                            webView.loadUrl(URL_SSSTIK);
+                            webView.loadUrl(URL_ANIMASU);
                             break;
                         case 6:
-                            webView.loadUrl(URL_SAVEFROM);
+                            webView.loadUrl(URL_SSSTIK);
                             break;
                         case 7:
-                            webView.loadUrl(URL_VOOKMAIL);
+                            webView.loadUrl(URL_SAVEFROM);
                             break;
                         case 8:
+                            webView.loadUrl(URL_VOOKMAIL);
+                            break;
+                        case 9:
                             webView.loadUrl(HOME_URL);
                             progressHandler.postDelayed(() -> webView.evaluateJavascript(
                                     "document.querySelectorAll('.nav-btn').forEach(b=>{if(b.dataset.tab==='downloads')b.click();});",
                                     null
                             ), 350);
                             break;
-                        case 9:
+                        case 10:
                             injectAdCleanerJs(webView);
                             Toast.makeText(this, "Pembersih iklan dijalankan", Toast.LENGTH_SHORT).show();
                             break;
-                        case 10:
+                        case 11:
                             adBlockEnabled = !adBlockEnabled;
                             if (adBlockEnabled) {
                                 injectAdCleanerJs(webView);
@@ -282,12 +371,44 @@ public class MainActivity extends AppCompatActivity {
                                     Toast.LENGTH_SHORT
                             ).show();
                             break;
-                        case 11:
+                        case 12:
                             Toast.makeText(this, "Versi APK: " + getAppVersionLabel(), Toast.LENGTH_LONG).show();
                             break;
                     }
                 })
                 .show();
+    }
+
+    private void saveCurrentPageToFavorites() {
+        if (webView == null) return;
+        String currentUrl = webView.getUrl();
+        if (currentUrl == null || currentUrl.startsWith("file:///android_asset/")
+                || (!currentUrl.startsWith("http://") && !currentUrl.startsWith("https://"))) {
+            Toast.makeText(this, "Halaman ini tidak dapat disimpan", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String title = webView.getTitle();
+        try {
+            JSONObject fav = new JSONObject();
+            fav.put("url", currentUrl);
+            fav.put("title", title != null ? title.trim() : "");
+            pendingFavorites.add(fav);
+            Toast.makeText(this, "Disimpan ke Favorit", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Gagal menyimpan favorit", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void flushPendingFavoritesToHome() {
+        if (webView == null || pendingFavorites.isEmpty()) return;
+        for (JSONObject fav : pendingFavorites) {
+            String jsonStr = JSONObject.quote(fav.toString());
+            webView.evaluateJavascript(
+                    "if(window.onNativeAddFavorite){window.onNativeAddFavorite(" + jsonStr + ");}",
+                    null
+            );
+        }
+        pendingFavorites.clear();
     }
 
     private void setupLoadingBar() {
@@ -333,12 +454,6 @@ public class MainActivity extends AppCompatActivity {
         btn.setMinHeight(0);
         btn.setMinimumHeight(0);
         return btn;
-    }
-
-    private LinearLayout.LayoutParams barBtnParams(int leftMargin, float weight) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(36), weight);
-        p.leftMargin = leftMargin;
-        return p;
     }
 
     private void startLoadingAnim() {
@@ -434,17 +549,16 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         String js = "(function(){" +
-                "const badWords=['slot','gacor','spin','togel','casino','judol','ads','banner','popup','iklan','adsterra','propeller','popads'];" +
+                "const badWords=['slot','gacor','spin','togel','casino','judol','adsterra','propeller','popads','popup-ad','ads-banner'];" +
                 "function clean(){" +
                 "  document.querySelectorAll('iframe,ins,a,div,section').forEach(el=>{" +
+                "    if(el.closest('header,nav,video')) return;" +
                 "    const txt=(el.innerText||'').toLowerCase();" +
                 "    const cls=(el.className||'').toString().toLowerCase();" +
                 "    const id=(el.id||'').toString().toLowerCase();" +
                 "    const src=(el.getAttribute('src')||el.getAttribute('href')||'').toLowerCase();" +
-                "    const st=window.getComputedStyle(el);" +
-                "    const isFixed=(st.position==='fixed'||st.position==='sticky') && !el.closest('header,nav,video');" +
-                "    const hit=badWords.some(w=>cls.includes(w)||id.includes(w)||src.includes(w)||(txt.length>0 && txt.length<140 && (txt.includes('slot')||txt.includes('gacor')||txt.includes('tutup iklan'))));" +
-                "    if(hit || (isFixed && el.tagName!=='BUTTON' && el.tagName!=='INPUT' && el.tagName!=='VIDEO')){" +
+                "    const hit=badWords.some(w=>cls.includes(w)||id.includes(w)||src.includes(w)||(txt.length>0 && txt.length<120 && (txt.includes('slot')||txt.includes('gacor')||txt.includes('tutup iklan'))));" +
+                "    if(hit){" +
                 "      el.style.setProperty('display','none','important');" +
                 "      el.style.setProperty('visibility','hidden','important');" +
                 "      el.style.setProperty('height','0px','important');" +
@@ -527,7 +641,11 @@ public class MainActivity extends AppCompatActivity {
                 super.onPageFinished(view, url);
                 updateTopBarVisibility(url);
                 stopLoadingAnim();
-                injectAdCleanerJs(view);
+                if (url != null && url.startsWith(HOME_URL)) {
+                    flushPendingFavoritesToHome();
+                } else {
+                    injectAdCleanerJs(view);
+                }
                 notifyPageEvent("finished", url);
             }
 
@@ -895,6 +1013,12 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private boolean isLocalHomePage() {
+        if (webView == null) return false;
+        String url = webView.getUrl();
+        return url != null && url.startsWith("file:///android_asset/");
+    }
+
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -906,7 +1030,7 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             runOnUiThread(() -> {
-                if (webView != null) {
+                if (webView != null && isLocalHomePage()) {
                     webView.loadUrl(url.trim());
                 }
             });
@@ -918,6 +1042,7 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             runOnUiThread(() -> {
+                if (!isLocalHomePage()) return;
                 String ua = webView.getSettings().getUserAgentString();
                 long id = startSystemDownload(url.trim(), ua, null, null, fileName);
                 if (id > 0 && fileName != null && !fileName.trim().isEmpty()) {
@@ -932,7 +1057,11 @@ public class MainActivity extends AppCompatActivity {
             if (idStr == null || idStr.trim().isEmpty()) {
                 return;
             }
-            runOnUiThread(() -> cancelSystemDownload(idStr.trim()));
+            runOnUiThread(() -> {
+                if (isLocalHomePage()) {
+                    cancelSystemDownload(idStr.trim());
+                }
+            });
         }
 
         @JavascriptInterface
@@ -943,7 +1072,9 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void openExternalUrl(String url) {
             if (url == null || url.trim().isEmpty()) return;
-            runOnUiThread(() -> openDownloadInExternalBrowser(url.trim()));
+            String trimmed = url.trim();
+            if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) return;
+            runOnUiThread(() -> openDownloadInExternalBrowser(trimmed));
         }
     }
 
