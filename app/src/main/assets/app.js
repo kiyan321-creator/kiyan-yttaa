@@ -19,6 +19,8 @@
     btnReload: document.getElementById("btn-reload"),
     btnFav: document.getElementById("btn-fav"),
     btnHome: document.getElementById("btn-home"),
+    homeUrlForm: document.getElementById("home-url-form"),
+    homeUrlInput: document.getElementById("home-url-input"),
     homeDashboard: document.getElementById("home-dashboard"),
     webFrame: document.getElementById("web-frame"),
     downloadList: document.getElementById("download-list"),
@@ -486,6 +488,34 @@
     } catch (_) {}
   };
 
+  window.onNativeAddFavorite = function (rawPayload) {
+    try {
+      const data = typeof rawPayload === "string" ? JSON.parse(rawPayload) : rawPayload;
+      if (!data || !data.url) return;
+      const targetUrl = String(data.url).trim();
+      if (!targetUrl || targetUrl.startsWith("file:///android_asset/")) return;
+
+      let favTitle = (data.title || "").trim();
+      if (!favTitle) {
+        try {
+          favTitle = new URL(targetUrl).hostname.replace(/^www\./, "");
+        } catch (_) {
+          favTitle = targetUrl;
+        }
+      }
+
+      if (!isFavorited(targetUrl)) {
+        state.favorites.unshift({
+          title: favTitle,
+          url: targetUrl
+        });
+        saveJson(STORAGE_KEYS.FAVORITES, state.favorites);
+        updateFavIcon();
+        renderLibrary();
+      }
+    } catch (_) {}
+  };
+
   function escapeHtml(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
@@ -496,6 +526,17 @@
 
   function escapeAttr(str) {
     return escapeHtml(str).replace(/'/g, "&#39;");
+  }
+
+  if (els.homeUrlForm && els.homeUrlInput) {
+    els.homeUrlForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = els.homeUrlInput.value.trim();
+      if (!val) return;
+      switchTab("browser");
+      openUrl(val);
+      els.homeUrlInput.blur();
+    });
   }
 
   els.btnHome.addEventListener("click", showHome);
