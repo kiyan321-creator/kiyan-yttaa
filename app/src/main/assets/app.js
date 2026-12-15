@@ -6,6 +6,7 @@
   };
 
   const DEFAULT_FAVORITES = [
+    { title: "Menu Game", url: "https://kiyan321-creator.github.io/yttaa/" },
     { title: "Animasu", url: "https://animasu.me/" },
     { title: "SSSTik", url: "https://ssstik.io/id" },
     { title: "SaveFrom", url: "https://savefrom.co.id/youtube-video-downloader" },
@@ -18,6 +19,7 @@
     btnForward: document.getElementById("btn-forward"),
     btnReload: document.getElementById("btn-reload"),
     btnFav: document.getElementById("btn-fav"),
+    btnTabs: document.getElementById("btn-tabs"),
     btnHome: document.getElementById("btn-home"),
     homeUrlForm: document.getElementById("home-url-form"),
     homeUrlInput: document.getElementById("home-url-input"),
@@ -536,6 +538,14 @@
       switchTab("browser");
       openUrl(val);
       els.homeUrlInput.blur();
+    });
+  }
+
+  if (els.btnTabs) {
+    els.btnTabs.addEventListener("click", () => {
+      if (window.AndroidBridge && typeof window.AndroidBridge.openTabManager === "function") {
+        window.AndroidBridge.openTabManager();
+      }
     });
   }
 
