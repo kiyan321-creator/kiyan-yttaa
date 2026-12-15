@@ -65,6 +65,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -98,7 +99,7 @@ public class MainActivity extends AppCompatActivity {
     private View customVideoView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private int adBlockMode = ADBLOCK_STANDARD;
-    private int blockedAdsCount = 0;
+    private final AtomicInteger blockedAdsCount = new AtomicInteger(0);
 
     private ProgressBar topProgressBar;
     private View loadingGlowBar;
@@ -306,36 +307,42 @@ public class MainActivity extends AppCompatActivity {
 
     private void showAdBlockSettingsDialog() {
         String[] modes = {
-                "Mati (Tidak memblokir iklan)",
-                "Standar (Seimbang & aman)",
-                "Agresif (Blokir ketat iklan, pelacak & pop-up)"
+                (adBlockMode == ADBLOCK_OFF ? "● [Aktif] " : "○ ") + "Mati (Tidak memblokir iklan)",
+                (adBlockMode == ADBLOCK_STANDARD ? "● [Aktif] " : "○ ") + "Standar (Seimbang & aman)",
+                (adBlockMode == ADBLOCK_AGGRESSIVE ? "● [Aktif] " : "○ ") + "Agresif (Blokir ketat iklan, pelacak & pop-up)",
+                "Bersihkan Iklan Halaman Sekarang"
         };
 
         new AlertDialog.Builder(this)
-                .setTitle("Pengaturan Blokir Iklan (Terblokir: " + blockedAdsCount + ")")
-                .setSingleChoiceItems(modes, adBlockMode, (dialog, which) -> {
+                .setTitle("Blokir Iklan (Terblokir: " + blockedAdsCount.get() + ")")
+                .setItems(modes, (dialog, which) -> {
+                    if (which == 3) {
+                        WebView current = activeWebView();
+                        if (current != null) {
+                            injectAdCleanerJs(current, true);
+                            Toast.makeText(this, "Pembersih iklan dijalankan", Toast.LENGTH_SHORT).show();
+                        }
+                        return;
+                    }
+
                     adBlockMode = which;
                     getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                             .edit()
                             .putInt(KEY_ADBLOCK_MODE, adBlockMode)
                             .apply();
 
-                    WebView current = activeWebView();
-                    if (current != null && adBlockMode != ADBLOCK_OFF) {
-                        injectAdCleanerJs(current);
-                    }
                     Toast.makeText(
                             this,
                             "Mode Blokir Iklan: " + getAdBlockModeName(),
                             Toast.LENGTH_SHORT
                     ).show();
-                    dialog.dismiss();
-                })
-                .setNeutralButton("Bersihkan Halaman Sekarang", (d, w) -> {
+
                     WebView current = activeWebView();
                     if (current != null) {
-                        injectAdCleanerJs(current, true);
-                        Toast.makeText(this, "Pembersih iklan dijalankan", Toast.LENGTH_SHORT).show();
+                        String currentUrl = current.getUrl();
+                        if (currentUrl != null && !currentUrl.startsWith("file:///android_asset/")) {
+                            current.reload();
+                        }
                     }
                 })
                 .setNegativeButton("Tutup", null)
@@ -862,7 +869,7 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 if (shouldBlockUrl(url)) {
-                    blockedAdsCount++;
+                    blockedAdsCount.incrementAndGet();
                     return true;
                 }
                 if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) {
@@ -882,7 +889,7 @@ public class MainActivity extends AppCompatActivity {
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
                 if (shouldBlockUrl(url)) {
-                    blockedAdsCount++;
+                    blockedAdsCount.incrementAndGet();
                     return new WebResourceResponse(
                             "text/plain",
                             "utf-8",
