@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -70,22 +71,34 @@ public class MainActivity extends AppCompatActivity {
     private static final int FILE_CHOOSER_REQUEST = 1001;
     private static final int NOTIFICATION_PERMISSION_REQUEST = 1002;
 
+    private static final String PREFS_NAME = "ky_browser_prefs";
+    private static final String KEY_ADBLOCK_MODE = "adblock_mode";
+
+    private static final int ADBLOCK_OFF = 0;
+    private static final int ADBLOCK_STANDARD = 1;
+    private static final int ADBLOCK_AGGRESSIVE = 2;
+
     private static final String HOME_URL = "file:///android_asset/index.html";
     private static final String URL_ANIMASU = "https://animasu.me/";
     private static final String URL_SSSTIK = "https://ssstik.io/id";
     private static final String URL_SAVEFROM = "https://savefrom.co.id/youtube-video-downloader";
     private static final String URL_VOOKMAIL = "https://www.vookmail.com/temporary-email-generator";
+    private static final String URL_GAME_HUB = "https://kiyan321-creator.github.io/yttaa/";
 
     private LinearLayout mainColumnLayout;
     private FrameLayout webContainerLayout;
     private FrameLayout fullscreenContainer;
     private LinearLayout topBarLayout;
     private EditText topUrlInput;
+    private Button btnTabCount;
 
-    private WebView webView;
+    private final List<WebView> tabWebViews = new ArrayList<>();
+    private int activeTabIndex = -1;
+
     private View customVideoView;
     private WebChromeClient.CustomViewCallback customViewCallback;
-    private boolean adBlockEnabled = true;
+    private int adBlockMode = ADBLOCK_STANDARD;
+    private int blockedAdsCount = 0;
 
     private ProgressBar topProgressBar;
     private View loadingGlowBar;
@@ -112,6 +125,9 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        adBlockMode = prefs.getInt(KEY_ADBLOCK_MODE, ADBLOCK_STANDARD);
+
         mainColumnLayout = new LinearLayout(this);
         mainColumnLayout.setOrientation(LinearLayout.VERTICAL);
         mainColumnLayout.setBackgroundColor(Color.parseColor("#090514"));
@@ -120,11 +136,6 @@ public class MainActivity extends AppCompatActivity {
         setupLoadingBar();
 
         webContainerLayout = new FrameLayout(this);
-        webView = new WebView(this);
-        webContainerLayout.addView(webView, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-        ));
 
         fullscreenContainer = new FrameLayout(this);
         fullscreenContainer.setBackgroundColor(Color.BLACK);
@@ -142,10 +153,197 @@ public class MainActivity extends AppCompatActivity {
 
         setContentView(mainColumnLayout);
 
-        setupWebView();
-        webView.loadUrl(HOME_URL);
+        createNewTab(HOME_URL, true);
 
         progressHandler.postDelayed(this::requestNotificationPermissionSafely, 500);
+    }
+
+    @Nullable
+    private WebView activeWebView() {
+        if (activeTabIndex >= 0 && activeTabIndex < tabWebViews.size()) {
+            return tabWebViews.get(activeTabIndex);
+        }
+        return null;
+    }
+
+    private void createNewTab(String url, boolean switchToTab) {
+        WebView newWebView = new WebView(this);
+        setupWebView(newWebView);
+        newWebView.setVisibility(View.GONE);
+
+        int insertIndex = Math.max(0, webContainerLayout.indexOfChild(fullscreenContainer));
+        webContainerLayout.addView(newWebView, insertIndex, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        tabWebViews.add(newWebView);
+        int newIndex = tabWebViews.size() - 1;
+
+        if (switchToTab || activeTabIndex < 0) {
+            switchToTab(newIndex);
+        } else {
+            updateTabCountLabel();
+        }
+
+        newWebView.loadUrl(url != null && !url.isEmpty() ? url : HOME_URL);
+    }
+
+    private void switchToTab(int index) {
+        if (index < 0 || index >= tabWebViews.size()) return;
+        activeTabIndex = index;
+
+        for (int i = 0; i < tabWebViews.size(); i++) {
+            WebView wv = tabWebViews.get(i);
+            wv.setVisibility(i == activeTabIndex ? View.VISIBLE : View.GONE);
+        }
+
+        WebView current = activeWebView();
+        if (current != null) {
+            updateTopBarVisibility(current.getUrl());
+        }
+        updateTabCountLabel();
+    }
+
+    private void closeTab(int index) {
+        if (index < 0 || index >= tabWebViews.size()) return;
+
+        WebView closing = tabWebViews.remove(index);
+        closing.stopLoading();
+        closing.loadUrl("about:blank");
+        webContainerLayout.removeView(closing);
+        closing.destroy();
+
+        if (tabWebViews.isEmpty()) {
+            activeTabIndex = -1;
+            createNewTab(HOME_URL, true);
+            return;
+        }
+
+        if (activeTabIndex >= tabWebViews.size()) {
+            activeTabIndex = tabWebViews.size() - 1;
+        } else if (index < activeTabIndex) {
+            activeTabIndex--;
+        }
+
+        switchToTab(activeTabIndex);
+    }
+
+    private void updateTabCountLabel() {
+        if (btnTabCount != null) {
+            btnTabCount.setText("Tab (" + tabWebViews.size() + ")");
+        }
+    }
+
+    private void showTabManagerDialog() {
+        String[] items = new String[tabWebViews.size() + 1];
+        items[0] = "+ Buka Tab Baru";
+
+        for (int i = 0; i < tabWebViews.size(); i++) {
+            WebView wv = tabWebViews.get(i);
+            String title = wv.getTitle();
+            String url = wv.getUrl();
+            if (url != null && url.startsWith("file:///android_asset/")) {
+                title = "Beranda kiyan×yttaa";
+            } else if (title == null || title.trim().isEmpty()) {
+                title = (url != null && !url.isEmpty()) ? url : "Tab Baru";
+            }
+            if (title.length() > 36) {
+                title = title.substring(0, 36) + "...";
+            }
+            String prefix = (i == activeTabIndex) ? "● [Aktif] " : "○ ";
+            items[i + 1] = prefix + title;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Daftar Tab (" + tabWebViews.size() + ")")
+                .setItems(items, (dialog, which) -> {
+                    if (which == 0) {
+                        createNewTab(HOME_URL, true);
+                    } else {
+                        int chosenIndex = which - 1;
+                        showTabActionDialog(chosenIndex);
+                    }
+                })
+                .setNegativeButton("Tutup", null)
+                .show();
+    }
+
+    private void showTabActionDialog(int tabIndex) {
+        if (tabIndex < 0 || tabIndex >= tabWebViews.size()) return;
+        if (tabIndex != activeTabIndex) {
+            switchToTab(tabIndex);
+            return;
+        }
+
+        String[] actions = {
+                "Tetap di Tab Ini",
+                "Tutup Tab Ini (✕)",
+                "+ Buka Tab Baru"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Kelola Tab Aktif")
+                .setItems(actions, (d, idx) -> {
+                    if (idx == 1) {
+                        closeTab(tabIndex);
+                    } else if (idx == 2) {
+                        createNewTab(HOME_URL, true);
+                    }
+                })
+                .show();
+    }
+
+    private String getAdBlockModeName() {
+        switch (adBlockMode) {
+            case ADBLOCK_OFF:
+                return "Mati";
+            case ADBLOCK_AGGRESSIVE:
+                return "Agresif";
+            default:
+                return "Standar";
+        }
+    }
+
+    private void showAdBlockSettingsDialog() {
+        String[] modes = {
+                "Mati (Tidak memblokir iklan)",
+                "Standar (Seimbang & aman)",
+                "Agresif (Blokir ketat iklan, pelacak & pop-up)"
+        };
+
+        new AlertDialog.Builder(this)
+                .setTitle("Pengaturan Blokir Iklan (Terblokir: " + blockedAdsCount + ")")
+                .setSingleChoiceItems(modes, adBlockMode, (dialog, which) -> {
+                    adBlockMode = which;
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                            .edit()
+                            .putInt(KEY_ADBLOCK_MODE, adBlockMode)
+                            .apply();
+
+                    WebView current = activeWebView();
+                    if (current != null && adBlockMode != ADBLOCK_OFF) {
+                        injectAdCleanerJs(current);
+                    }
+                    Toast.makeText(
+                            this,
+                            "Mode Blokir Iklan: " + getAdBlockModeName(),
+                            Toast.LENGTH_SHORT
+                    ).show();
+                    dialog.dismiss();
+                })
+                .setNeutralButton("Bersihkan Halaman Sekarang", (d, w) -> {
+                    WebView current = activeWebView();
+                    if (current != null) {
+                        injectAdCleanerJs(current, true);
+                        Toast.makeText(this, "Pembersih iklan dijalankan", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Tutup", null)
+                .show();
+    }
+
+    private boolean isGameHubUrl(String url) {
+        return url != null && url.toLowerCase(Locale.ROOT).startsWith(URL_GAME_HUB);
     }
 
     private String getAppVersionLabel() {
@@ -237,11 +435,22 @@ public class MainActivity extends AppCompatActivity {
                 dp(34),
                 1.0f
         );
-        urlParams.rightMargin = dp(8);
+        urlParams.rightMargin = dp(6);
         topBarLayout.addView(topUrlInput, urlParams);
 
+        btnTabCount = makeBarButton("Tab (1)", false);
+        btnTabCount.setPadding(dp(10), dp(6), dp(10), dp(6));
+        btnTabCount.setOnClickListener(v -> showTabManagerDialog());
+
+        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(34)
+        );
+        tabParams.rightMargin = dp(6);
+        topBarLayout.addView(btnTabCount, tabParams);
+
         Button btnMenu = makeBarButton("Menu ▾", true);
-        btnMenu.setPadding(dp(14), dp(6), dp(14), dp(6));
+        btnMenu.setPadding(dp(12), dp(6), dp(12), dp(6));
         btnMenu.setOnClickListener(v -> showTopMenuOptions());
 
         LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(
@@ -257,7 +466,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadUrlOrSearch(String rawInput) {
-        if (webView == null || rawInput == null) return;
+        WebView current = activeWebView();
+        if (current == null || rawInput == null) return;
         String trimmed = rawInput.trim();
         if (trimmed.isEmpty()) return;
 
@@ -274,7 +484,7 @@ public class MainActivity extends AppCompatActivity {
                 targetUrl = "https://www.google.com/search?q=" + Uri.encode(trimmed);
             }
         }
-        webView.loadUrl(targetUrl);
+        current.loadUrl(targetUrl);
     }
 
     private void hideKeyboard(View view) {
@@ -297,19 +507,25 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showTopMenuOptions() {
-        String adLabel = adBlockEnabled ? "Blokir Iklan: AKTIF (Matikan)" : "Blokir Iklan: MATI (Aktifkan)";
+        WebView current = activeWebView();
+        if (current == null) return;
+
+        String adLabel = "Blokir Iklan: " + getAdBlockModeName() + " (Atur)";
         String[] options = {
                 "Beranda",
                 "Kembali (←)",
                 "Maju (→)",
                 "Muat Ulang (↻)",
+                "Kelola Tab (" + tabWebViews.size() + ")",
+                "+ Tab Baru",
+                "Tutup Tab Ini (✕)",
                 "Simpan ke Favorit (☆)",
+                "Menu Game (Download Game)",
                 "Animasu (Anime)",
                 "SSSTik (TikTok No WM)",
                 "SaveFrom (YouTube)",
                 "Vookmail (Email Generator)",
                 "Menu Unduhan",
-                "Bersihkan Iklan Halaman",
                 adLabel,
                 "Versi APK: " + getAppVersionLabel()
         };
@@ -319,59 +535,59 @@ public class MainActivity extends AppCompatActivity {
                 .setItems(options, (dialog, which) -> {
                     switch (which) {
                         case 0:
-                            webView.loadUrl(HOME_URL);
+                            current.loadUrl(HOME_URL);
                             break;
                         case 1:
-                            if (webView.canGoBack()) {
-                                webView.goBack();
+                            if (current.canGoBack()) {
+                                current.goBack();
                             }
                             break;
                         case 2:
-                            if (webView.canGoForward()) {
-                                webView.goForward();
+                            if (current.canGoForward()) {
+                                current.goForward();
                             }
                             break;
                         case 3:
-                            webView.reload();
+                            current.reload();
                             break;
                         case 4:
-                            saveCurrentPageToFavorites();
+                            showTabManagerDialog();
                             break;
                         case 5:
-                            webView.loadUrl(URL_ANIMASU);
+                            createNewTab(HOME_URL, true);
                             break;
                         case 6:
-                            webView.loadUrl(URL_SSSTIK);
+                            closeTab(activeTabIndex);
                             break;
                         case 7:
-                            webView.loadUrl(URL_SAVEFROM);
+                            saveCurrentPageToFavorites();
                             break;
                         case 8:
-                            webView.loadUrl(URL_VOOKMAIL);
+                            current.loadUrl(URL_GAME_HUB);
                             break;
                         case 9:
-                            webView.loadUrl(HOME_URL);
-                            progressHandler.postDelayed(() -> webView.evaluateJavascript(
+                            current.loadUrl(URL_ANIMASU);
+                            break;
+                        case 10:
+                            current.loadUrl(URL_SSSTIK);
+                            break;
+                        case 11:
+                            current.loadUrl(URL_SAVEFROM);
+                            break;
+                        case 12:
+                            current.loadUrl(URL_VOOKMAIL);
+                            break;
+                        case 13:
+                            current.loadUrl(HOME_URL);
+                            progressHandler.postDelayed(() -> current.evaluateJavascript(
                                     "document.querySelectorAll('.nav-btn').forEach(b=>{if(b.dataset.tab==='downloads')b.click();});",
                                     null
                             ), 350);
                             break;
-                        case 10:
-                            injectAdCleanerJs(webView);
-                            Toast.makeText(this, "Pembersih iklan dijalankan", Toast.LENGTH_SHORT).show();
+                        case 14:
+                            showAdBlockSettingsDialog();
                             break;
-                        case 11:
-                            adBlockEnabled = !adBlockEnabled;
-                            if (adBlockEnabled) {
-                                injectAdCleanerJs(webView);
-                            }
-                            Toast.makeText(
-                                    this,
-                                    adBlockEnabled ? "Blokir iklan aktif" : "Blokir iklan nonaktif",
-                                    Toast.LENGTH_SHORT
-                            ).show();
-                            break;
-                        case 12:
+                        case 15:
                             Toast.makeText(this, "Versi APK: " + getAppVersionLabel(), Toast.LENGTH_LONG).show();
                             break;
                     }
@@ -380,14 +596,15 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void saveCurrentPageToFavorites() {
-        if (webView == null) return;
-        String currentUrl = webView.getUrl();
+        WebView current = activeWebView();
+        if (current == null) return;
+        String currentUrl = current.getUrl();
         if (currentUrl == null || currentUrl.startsWith("file:///android_asset/")
                 || (!currentUrl.startsWith("http://") && !currentUrl.startsWith("https://"))) {
             Toast.makeText(this, "Halaman ini tidak dapat disimpan", Toast.LENGTH_SHORT).show();
             return;
         }
-        String title = webView.getTitle();
+        String title = current.getTitle();
         try {
             JSONObject fav = new JSONObject();
             fav.put("url", currentUrl);
@@ -399,11 +616,11 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void flushPendingFavoritesToHome() {
-        if (webView == null || pendingFavorites.isEmpty()) return;
+    private void flushPendingFavoritesToHome(WebView targetView) {
+        if (targetView == null || pendingFavorites.isEmpty()) return;
         for (JSONObject fav : pendingFavorites) {
             String jsonStr = JSONObject.quote(fav.toString());
-            webView.evaluateJavascript(
+            targetView.evaluateJavascript(
                     "if(window.onNativeAddFavorite){window.onNativeAddFavorite(" + jsonStr + ");}",
                     null
             );
@@ -510,7 +727,10 @@ public class MainActivity extends AppCompatActivity {
         customViewCallback = callback;
 
         topBarLayout.setVisibility(View.GONE);
-        webView.setVisibility(View.GONE);
+        WebView current = activeWebView();
+        if (current != null) {
+            current.setVisibility(View.GONE);
+        }
 
         fullscreenContainer.removeAllViews();
         fullscreenContainer.addView(view, new FrameLayout.LayoutParams(
@@ -538,18 +758,42 @@ public class MainActivity extends AppCompatActivity {
             customViewCallback = null;
         }
 
-        webView.setVisibility(View.VISIBLE);
-        updateTopBarVisibility(webView.getUrl());
+        WebView current = activeWebView();
+        if (current != null) {
+            current.setVisibility(View.VISIBLE);
+            updateTopBarVisibility(current.getUrl());
+        }
     }
 
     private void injectAdCleanerJs(WebView view) {
-        if (view == null || !adBlockEnabled) return;
+        injectAdCleanerJs(view, false);
+    }
+
+    private void injectAdCleanerJs(WebView view, boolean forceRun) {
+        if (view == null) return;
+        if (!forceRun && adBlockMode == ADBLOCK_OFF) return;
         String currentUrl = view.getUrl();
-        if (currentUrl != null && currentUrl.startsWith("file:///android_asset/")) {
+        if (currentUrl != null && (currentUrl.startsWith("file:///android_asset/") || isGameHubUrl(currentUrl))) {
             return;
         }
+
+        boolean isAggressive = forceRun || adBlockMode == ADBLOCK_AGGRESSIVE;
+        String aggressiveJs = isAggressive
+                ? "if(!window.__kyNoPopup){window.__kyNoPopup=true;window.open=function(){return null;};}" +
+                  "document.querySelectorAll('a[target=\"_blank\"]').forEach(a=>{" +
+                  "  const h=(a.getAttribute('href')||'').toLowerCase();" +
+                  "  if(h.includes('ad')||h.includes('pop')||h.includes('bet')||h.includes('slot')){a.removeAttribute('target');a.href='javascript:void(0)';}" +
+                  "});"
+                : "";
+
+        String fixedRule = isAggressive
+                ? "const st=window.getComputedStyle(el);" +
+                  "const isFixed=(st.position==='fixed'||st.position==='sticky') && !el.closest('header,nav,video,footer') && el.tagName!=='BUTTON' && el.tagName!=='INPUT' && el.tagName!=='VIDEO' && (parseInt(st.zIndex,10)||0)>50;"
+                : "const isFixed=false;";
+
         String js = "(function(){" +
-                "const badWords=['slot','gacor','spin','togel','casino','judol','adsterra','propeller','popads','popup-ad','ads-banner'];" +
+                aggressiveJs +
+                "const badWords=['slot','gacor','spin','togel','casino','judol','adsterra','propeller','popads','popup-ad','ads-banner','popcash','mgid','taboola','outbrain'];" +
                 "function clean(){" +
                 "  document.querySelectorAll('iframe,ins,a,div,section').forEach(el=>{" +
                 "    if(el.closest('header,nav,video')) return;" +
@@ -557,8 +801,9 @@ public class MainActivity extends AppCompatActivity {
                 "    const cls=(el.className||'').toString().toLowerCase();" +
                 "    const id=(el.id||'').toString().toLowerCase();" +
                 "    const src=(el.getAttribute('src')||el.getAttribute('href')||'').toLowerCase();" +
+                fixedRule +
                 "    const hit=badWords.some(w=>cls.includes(w)||id.includes(w)||src.includes(w)||(txt.length>0 && txt.length<120 && (txt.includes('slot')||txt.includes('gacor')||txt.includes('tutup iklan'))));" +
-                "    if(hit){" +
+                "    if(hit || isFixed){" +
                 "      el.style.setProperty('display','none','important');" +
                 "      el.style.setProperty('visibility','hidden','important');" +
                 "      el.style.setProperty('height','0px','important');" +
@@ -574,8 +819,18 @@ public class MainActivity extends AppCompatActivity {
         view.evaluateJavascript(js, null);
     }
 
-    private void setupWebView() {
-        WebSettings settings = webView.getSettings();
+    private boolean shouldBlockUrl(String url) {
+        if (adBlockMode == ADBLOCK_OFF) {
+            return false;
+        }
+        if (adBlockMode == ADBLOCK_AGGRESSIVE) {
+            return AdBlockHelper.isAggressiveAdUrl(url) || isLikelyAdDomain(url);
+        }
+        return AdBlockHelper.isAdUrl(url) || isLikelyAdDomain(url);
+    }
+
+    private void setupWebView(WebView targetView) {
+        WebSettings settings = targetView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
@@ -591,15 +846,23 @@ public class MainActivity extends AppCompatActivity {
 
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
-        cookieManager.setAcceptThirdPartyCookies(webView, true);
+        cookieManager.setAcceptThirdPartyCookies(targetView, true);
 
-        webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
+        targetView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
 
-        webView.setWebViewClient(new WebViewClient() {
+        targetView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (adBlockEnabled && (AdBlockHelper.isAdUrl(url) || isLikelyAdDomain(url))) {
+                String currentUrl = view.getUrl();
+
+                if (isGameHubUrl(currentUrl) && request.isForMainFrame() && !isGameHubUrl(url)) {
+                    openDownloadInExternalBrowser(url);
+                    return true;
+                }
+
+                if (shouldBlockUrl(url)) {
+                    blockedAdsCount++;
                     return true;
                 }
                 if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) {
@@ -618,7 +881,8 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (adBlockEnabled && (AdBlockHelper.isAdUrl(url) || isLikelyAdDomain(url))) {
+                if (shouldBlockUrl(url)) {
+                    blockedAdsCount++;
                     return new WebResourceResponse(
                             "text/plain",
                             "utf-8",
@@ -631,29 +895,35 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
-                updateTopBarVisibility(url);
-                startLoadingAnim();
-                notifyPageEvent("started", url);
+                if (view == activeWebView()) {
+                    updateTopBarVisibility(url);
+                    startLoadingAnim();
+                }
+                notifyPageEvent(view, "started", url);
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                updateTopBarVisibility(url);
-                stopLoadingAnim();
+                if (view == activeWebView()) {
+                    updateTopBarVisibility(url);
+                    stopLoadingAnim();
+                }
                 if (url != null && url.startsWith(HOME_URL)) {
-                    flushPendingFavoritesToHome();
+                    flushPendingFavoritesToHome(view);
                 } else {
                     injectAdCleanerJs(view);
                 }
-                notifyPageEvent("finished", url);
+                notifyPageEvent(view, "finished", url);
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 super.onReceivedError(view, request, error);
                 if (request != null && request.isForMainFrame()) {
-                    stopLoadingAnim();
+                    if (view == activeWebView()) {
+                        stopLoadingAnim();
+                    }
                     String failedUrl = request.getUrl() != null ? request.getUrl().toString() : "";
                     String desc = error != null && error.getDescription() != null
                             ? error.getDescription().toString()
@@ -663,7 +933,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        webView.setWebChromeClient(new WebChromeClient() {
+        targetView.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
                 enterFullscreenVideo(view, callback);
@@ -677,16 +947,17 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
                 super.onProgressChanged(view, newProgress);
-                if (newProgress < 100) {
-                    if (topProgressBar.getVisibility() != View.VISIBLE) {
-                        startLoadingAnim();
+                if (view == activeWebView()) {
+                    if (newProgress < 100) {
+                        if (topProgressBar.getVisibility() != View.VISIBLE) {
+                            startLoadingAnim();
+                        }
+                        topProgressBar.setProgress(Math.max(8, newProgress));
+                    } else {
+                        stopLoadingAnim();
                     }
-                    topProgressBar.setProgress(Math.max(8, newProgress));
-                    if (newProgress > 35) {
-                        injectAdCleanerJs(view);
-                    }
-                } else {
-                    stopLoadingAnim();
+                }
+                if (newProgress >= 100 || newProgress > 35) {
                     injectAdCleanerJs(view);
                 }
             }
@@ -714,7 +985,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        webView.setDownloadListener(new DownloadListener() {
+        targetView.setDownloadListener(new DownloadListener() {
             @Override
             public void onDownloadStart(
                     String url,
@@ -724,6 +995,10 @@ public class MainActivity extends AppCompatActivity {
                     long contentLength
             ) {
                 if (url == null || url.trim().isEmpty()) {
+                    return;
+                }
+                if (isGameHubUrl(targetView.getUrl())) {
+                    openDownloadInExternalBrowser(url);
                     return;
                 }
                 startSystemDownload(url, userAgent, contentDisposition, mimeType, null);
@@ -876,7 +1151,7 @@ public class MainActivity extends AppCompatActivity {
             startActivity(intent);
             Toast.makeText(this, "Dialihkan ke browser eksternal", Toast.LENGTH_SHORT).show();
         } catch (Exception ignored) {
-            Toast.makeText(this, "Gagal memulai unduhan", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Gagal membuka tautan di browser", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -984,26 +1259,29 @@ public class MainActivity extends AppCompatActivity {
 
             final String jsonStr = JSONObject.quote(payload.toString());
             runOnUiThread(() -> {
-                if (webView != null) {
-                    webView.evaluateJavascript(
-                            "if(window.onNativeDownloadUpdate){window.onNativeDownloadUpdate(" + jsonStr + ");}",
-                            null
-                    );
+                for (WebView wv : tabWebViews) {
+                    String wvUrl = wv.getUrl();
+                    if (wvUrl != null && wvUrl.startsWith(HOME_URL)) {
+                        wv.evaluateJavascript(
+                                "if(window.onNativeDownloadUpdate){window.onNativeDownloadUpdate(" + jsonStr + ");}",
+                                null
+                        );
+                    }
                 }
             });
         } catch (Exception ignored) {
         }
     }
 
-    private void notifyPageEvent(String eventType, String url) {
+    private void notifyPageEvent(WebView targetView, String eventType, String url) {
         try {
             JSONObject payload = new JSONObject();
             payload.put("event", eventType);
             payload.put("url", url);
             final String jsonStr = JSONObject.quote(payload.toString());
             runOnUiThread(() -> {
-                if (webView != null) {
-                    webView.evaluateJavascript(
+                if (targetView != null) {
+                    targetView.evaluateJavascript(
                             "if(window.onNativePageEvent){window.onNativePageEvent(" + jsonStr + ");}",
                             null
                     );
@@ -1014,8 +1292,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean isLocalHomePage() {
-        if (webView == null) return false;
-        String url = webView.getUrl();
+        WebView current = activeWebView();
+        if (current == null) return false;
+        String url = current.getUrl();
         return url != null && url.startsWith("file:///android_asset/");
     }
 
@@ -1030,8 +1309,9 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             runOnUiThread(() -> {
-                if (webView != null && isLocalHomePage()) {
-                    webView.loadUrl(url.trim());
+                WebView current = activeWebView();
+                if (current != null && isLocalHomePage()) {
+                    current.loadUrl(url.trim());
                 }
             });
         }
@@ -1042,8 +1322,9 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             runOnUiThread(() -> {
-                if (!isLocalHomePage()) return;
-                String ua = webView.getSettings().getUserAgentString();
+                WebView current = activeWebView();
+                if (current == null || !isLocalHomePage()) return;
+                String ua = current.getSettings().getUserAgentString();
                 long id = startSystemDownload(url.trim(), ua, null, null, fileName);
                 if (id > 0 && fileName != null && !fileName.trim().isEmpty()) {
                     String fixedName = resolveFileName(url.trim(), null, null, fileName);
@@ -1060,6 +1341,15 @@ public class MainActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 if (isLocalHomePage()) {
                     cancelSystemDownload(idStr.trim());
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openTabManager() {
+            runOnUiThread(() -> {
+                if (isLocalHomePage()) {
+                    showTabManagerDialog();
                 }
             });
         }
@@ -1093,10 +1383,13 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
+        WebView current = activeWebView();
         if (customVideoView != null) {
             exitFullscreenVideo();
-        } else if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        } else if (current != null && current.canGoBack()) {
+            current.goBack();
+        } else if (tabWebViews.size() > 1) {
+            closeTab(activeTabIndex);
         } else {
             super.onBackPressed();
         }
@@ -1105,6 +1398,11 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         progressHandler.removeCallbacks(downloadProgressRunnable);
+        for (WebView wv : tabWebViews) {
+            wv.stopLoading();
+            wv.destroy();
+        }
+        tabWebViews.clear();
         super.onDestroy();
     }
 }
