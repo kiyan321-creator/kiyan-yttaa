@@ -4,7 +4,6 @@ import android.Manifest;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -65,19 +64,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public class MainActivity extends AppCompatActivity {
 
     private static final int FILE_CHOOSER_REQUEST = 1001;
     private static final int NOTIFICATION_PERMISSION_REQUEST = 1002;
-
-    private static final String PREFS_NAME = "ky_browser_prefs";
-    private static final String KEY_ADBLOCK_MODE = "adblock_mode";
-
-    private static final int ADBLOCK_OFF = 0;
-    private static final int ADBLOCK_STANDARD = 1;
-    private static final int ADBLOCK_AGGRESSIVE = 2;
 
     private static final String HOME_URL = "file:///android_asset/index.html";
     private static final String URL_ANIMASU = "https://animasu.me/";
@@ -98,8 +89,6 @@ public class MainActivity extends AppCompatActivity {
 
     private View customVideoView;
     private WebChromeClient.CustomViewCallback customViewCallback;
-    private int adBlockMode = ADBLOCK_STANDARD;
-    private final AtomicInteger blockedAdsCount = new AtomicInteger(0);
 
     private ProgressBar topProgressBar;
     private View loadingGlowBar;
@@ -125,9 +114,6 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        adBlockMode = prefs.getInt(KEY_ADBLOCK_MODE, ADBLOCK_STANDARD);
 
         mainColumnLayout = new LinearLayout(this);
         mainColumnLayout.setOrientation(LinearLayout.VERTICAL);
@@ -291,61 +277,6 @@ public class MainActivity extends AppCompatActivity {
                         createNewTab(HOME_URL, true);
                     }
                 })
-                .show();
-    }
-
-    private String getAdBlockModeName() {
-        switch (adBlockMode) {
-            case ADBLOCK_OFF:
-                return "Mati";
-            case ADBLOCK_AGGRESSIVE:
-                return "Agresif";
-            default:
-                return "Standar";
-        }
-    }
-
-    private void showAdBlockSettingsDialog() {
-        String[] modes = {
-                (adBlockMode == ADBLOCK_OFF ? "● [Aktif] " : "○ ") + "Mati (Tidak memblokir iklan)",
-                (adBlockMode == ADBLOCK_STANDARD ? "● [Aktif] " : "○ ") + "Standar (Seimbang & aman)",
-                (adBlockMode == ADBLOCK_AGGRESSIVE ? "● [Aktif] " : "○ ") + "Agresif (Blokir ketat iklan, pelacak & pop-up)",
-                "Bersihkan Iklan Halaman Sekarang"
-        };
-
-        new AlertDialog.Builder(this)
-                .setTitle("Blokir Iklan (Terblokir: " + blockedAdsCount.get() + ")")
-                .setItems(modes, (dialog, which) -> {
-                    if (which == 3) {
-                        WebView current = activeWebView();
-                        if (current != null) {
-                            injectAdCleanerJs(current, true);
-                            Toast.makeText(this, "Pembersih iklan dijalankan", Toast.LENGTH_SHORT).show();
-                        }
-                        return;
-                    }
-
-                    adBlockMode = which;
-                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                            .edit()
-                            .putInt(KEY_ADBLOCK_MODE, adBlockMode)
-                            .apply();
-
-                    Toast.makeText(
-                            this,
-                            "Mode Blokir Iklan: " + getAdBlockModeName(),
-                            Toast.LENGTH_SHORT
-                    ).show();
-
-                    WebView current = activeWebView();
-                    if (current != null) {
-                        String currentUrl = current.getUrl();
-                        if (currentUrl != null && !currentUrl.startsWith("file:///android_asset/")) {
-                            current.reload();
-                        }
-                    }
-                })
-                .setNegativeButton("Tutup", null)
                 .show();
     }
 
@@ -517,7 +448,6 @@ public class MainActivity extends AppCompatActivity {
         WebView current = activeWebView();
         if (current == null) return;
 
-        String adLabel = "Blokir Iklan: " + getAdBlockModeName() + " (Atur)";
         String[] options = {
                 "Beranda",
                 "Kembali (←)",
@@ -533,7 +463,6 @@ public class MainActivity extends AppCompatActivity {
                 "SaveFrom (YouTube)",
                 "Vookmail (Email Generator)",
                 "Menu Unduhan",
-                adLabel,
                 "Versi APK: " + getAppVersionLabel()
         };
 
@@ -592,9 +521,6 @@ public class MainActivity extends AppCompatActivity {
                             ), 350);
                             break;
                         case 14:
-                            showAdBlockSettingsDialog();
-                            break;
-                        case 15:
                             Toast.makeText(this, "Versi APK: " + getAppVersionLabel(), Toast.LENGTH_LONG).show();
                             break;
                     }
@@ -773,51 +699,70 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void injectAdCleanerJs(WebView view) {
-        injectAdCleanerJs(view, false);
-    }
-
-    private void injectAdCleanerJs(WebView view, boolean forceRun) {
         if (view == null) return;
-        if (!forceRun && adBlockMode == ADBLOCK_OFF) return;
         String currentUrl = view.getUrl();
         if (currentUrl != null && (currentUrl.startsWith("file:///android_asset/") || isGameHubUrl(currentUrl))) {
             return;
         }
 
-        boolean isAggressive = forceRun || adBlockMode == ADBLOCK_AGGRESSIVE;
-        String aggressiveJs = isAggressive
-                ? "if(!window.__kyNoPopup){window.__kyNoPopup=true;window.open=function(){return null;};}" +
-                  "document.querySelectorAll('a[target=\"_blank\"]').forEach(a=>{" +
-                  "  const h=(a.getAttribute('href')||'').toLowerCase();" +
-                  "  if(h.includes('ad')||h.includes('pop')||h.includes('bet')||h.includes('slot')){a.removeAttribute('target');a.href='javascript:void(0)';}" +
-                  "});"
-                : "";
-
-        String fixedRule = isAggressive
-                ? "const st=window.getComputedStyle(el);" +
-                  "const isFixed=(st.position==='fixed'||st.position==='sticky') && !el.closest('header,nav,video,footer') && el.tagName!=='BUTTON' && el.tagName!=='INPUT' && el.tagName!=='VIDEO' && (parseInt(st.zIndex,10)||0)>50;"
-                : "const isFixed=false;";
-
         String js = "(function(){" +
-                aggressiveJs +
-                "const badWords=['slot','gacor','spin','togel','casino','judol','adsterra','propeller','popads','popup-ad','ads-banner','popcash','mgid','taboola','outbrain'];" +
+                "if(!window.__kyNoPopup){" +
+                "  window.__kyNoPopup=true;" +
+                "  window.open=function(){return null;};" +
+                "}" +
+                "const badWords=['slot','gacor','spin','togel','casino','judol','judi','maxwin','jackpot','adsterra','propeller','popads','popcash','popup-ad','ads-banner','mgid','taboola','outbrain','iklan','sponsor'];" +
+                "function hideEl(el){" +
+                "  if(!el) return;" +
+                "  el.style.setProperty('display','none','important');" +
+                "  el.style.setProperty('visibility','hidden','important');" +
+                "  el.style.setProperty('height','0px','important');" +
+                "  el.style.setProperty('min-height','0px','important');" +
+                "  el.style.setProperty('margin','0px','important');" +
+                "  el.style.setProperty('padding','0px','important');" +
+                "}" +
                 "function clean(){" +
+                "  document.querySelectorAll('a').forEach(a=>{" +
+                "    if(a.closest('header,nav,video,footer')) return;" +
+                "    const img=a.querySelector('img');" +
+                "    if(!img) return;" +
+                "    const href=(a.getAttribute('href')||'').toLowerCase();" +
+                "    const cls=(a.className||'').toString().toLowerCase();" +
+                "    const imgSrc=(img.getAttribute('src')||'').toLowerCase();" +
+                "    const imgAlt=(img.getAttribute('alt')||'').toLowerCase();" +
+                "    if(cls.includes('logo')||imgSrc.includes('logo')||imgAlt.includes('logo')) return;" +
+                "    let isExt=(a.getAttribute('target')==='_blank');" +
+                "    try{if(a.hostname && a.hostname!==location.hostname) isExt=true;}catch(e){}" +
+                "    const r=img.getBoundingClientRect();" +
+                "    const isWideBanner=(r.width>=160 && r.height>=18 && r.height<=160 && (r.width/r.height)>=2.2);" +
+                "    const kwHit=badWords.some(w=>href.includes(w)||cls.includes(w)||imgSrc.includes(w)||imgAlt.includes(w));" +
+                "    if(kwHit || (isExt && isWideBanner)){" +
+                "      hideEl(a);" +
+                "      if(a.parentElement && a.parentElement.children.length<=2 && a.parentElement.tagName==='DIV'){" +
+                "        const pr=a.parentElement.getBoundingClientRect();" +
+                "        if(pr.height<=170) hideEl(a.parentElement);" +
+                "      }" +
+                "    }" +
+                "  });" +
                 "  document.querySelectorAll('iframe,ins,a,div,section').forEach(el=>{" +
-                "    if(el.closest('header,nav,video')) return;" +
+                "    if(el.closest('header,nav,video,footer')) return;" +
                 "    const txt=(el.innerText||'').toLowerCase();" +
                 "    const cls=(el.className||'').toString().toLowerCase();" +
                 "    const id=(el.id||'').toString().toLowerCase();" +
                 "    const src=(el.getAttribute('src')||el.getAttribute('href')||'').toLowerCase();" +
-                fixedRule +
-                "    const hit=badWords.some(w=>cls.includes(w)||id.includes(w)||src.includes(w)||(txt.length>0 && txt.length<120 && (txt.includes('slot')||txt.includes('gacor')||txt.includes('tutup iklan'))));" +
-                "    if(hit || isFixed){" +
-                "      el.style.setProperty('display','none','important');" +
-                "      el.style.setProperty('visibility','hidden','important');" +
-                "      el.style.setProperty('height','0px','important');" +
+                "    const st=window.getComputedStyle(el);" +
+                "    const isFixedOverlay=(st.position==='fixed'||st.position==='sticky') && el.tagName!=='BUTTON' && el.tagName!=='INPUT' && el.tagName!=='VIDEO' && (parseInt(st.zIndex,10)||0)>=999;" +
+                "    const hit=badWords.some(w=>cls.includes(w)||id.includes(w)||src.includes(w)||(txt.length>0 && txt.length<120 && (txt.includes('slot')||txt.includes('gacor')||txt.includes('tutup iklan')||txt.includes('jackpot'))));" +
+                "    if(hit || isFixedOverlay){" +
+                "      hideEl(el);" +
                 "    }" +
                 "  });" +
                 "}" +
                 "clean();" +
+                "if(!window.__kyAdTimers){" +
+                "  window.__kyAdTimers=true;" +
+                "  setTimeout(clean,600);" +
+                "  setTimeout(clean,1500);" +
+                "}" +
                 "if(!window.__kyAdObserver){" +
                 "  window.__kyAdObserver=new MutationObserver(clean);" +
                 "  window.__kyAdObserver.observe(document.documentElement,{childList:true,subtree:true});" +
@@ -827,13 +772,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean shouldBlockUrl(String url) {
-        if (adBlockMode == ADBLOCK_OFF) {
-            return false;
-        }
-        if (adBlockMode == ADBLOCK_AGGRESSIVE) {
-            return AdBlockHelper.isAggressiveAdUrl(url) || isLikelyAdDomain(url);
-        }
-        return AdBlockHelper.isAdUrl(url) || isLikelyAdDomain(url);
+        return AdBlockHelper.isAggressiveAdUrl(url) || isLikelyAdDomain(url);
     }
 
     private void setupWebView(WebView targetView) {
@@ -869,7 +808,6 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 if (shouldBlockUrl(url)) {
-                    blockedAdsCount.incrementAndGet();
                     return true;
                 }
                 if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) {
@@ -889,7 +827,6 @@ public class MainActivity extends AppCompatActivity {
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
                 if (shouldBlockUrl(url)) {
-                    blockedAdsCount.incrementAndGet();
                     return new WebResourceResponse(
                             "text/plain",
                             "utf-8",
